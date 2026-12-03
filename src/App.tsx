@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  LayoutDashboard, 
-  Home, 
-  Zap, 
+import {
+  LayoutDashboard,
+  Home,
+  ClipboardList,
   TrendingUp,
-  LogOut,
-  Menu,
-  X
+  LogOut
 } from 'lucide-react';
 import { auth } from './firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
@@ -17,30 +15,26 @@ import { twMerge } from 'tailwind-merge';
 import Login from './components/Login';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
-// Utility for tailwind classes
+// Pages
+import Dashboard from './pages/Dashboard';
+import Rooms from './pages/Rooms';
+import ResidencyInfo from './pages/ResidencyInfo';
+import Finance from './pages/Finance';
+
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-// Pages
-import Dashboard from './pages/Dashboard';
-import Rooms from './pages/Rooms';
-import Utilities from './pages/Utilities';
-import Finance from './pages/Finance';
-
-type Page = 'dashboard' | 'rooms' | 'utilities' | 'finance';
+type Page = 'dashboard' | 'rooms' | 'info' | 'finance';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [activePage, setActivePage] = useState<Page>('dashboard');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
-    return typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
-  });
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
       setLoading(false);
     });
     return () => unsubscribe();
@@ -56,8 +50,11 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen bg-stone-50 flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+      <div className="h-screen w-screen bg-[#F4F7FE] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-3 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+          <span className="text-xs font-medium text-slate-500">Đang tải dữ liệu...</span>
+        </div>
       </div>
     );
   }
@@ -66,150 +63,132 @@ export default function App() {
     return <Login />;
   }
 
-  const navItems = [
-    { id: 'dashboard', label: 'Tổng quan', icon: LayoutDashboard },
-    { id: 'rooms', label: 'Danh mục phòng', icon: Home },
-    { id: 'utilities', label: 'Điện & Nước', icon: Zap },
-    { id: 'finance', label: 'Báo cáo tài chính', icon: TrendingUp },
+  const navItems: { id: Page; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'dashboard', label: 'Tổng quan', shortLabel: 'Tổng quan', icon: LayoutDashboard },
+    { id: 'rooms', label: 'Danh mục phòng', shortLabel: 'Phòng', icon: Home },
+    { id: 'info', label: 'Thông tin', shortLabel: 'Thông tin', icon: ClipboardList },
+    { id: 'finance', label: 'Báo cáo tài chính', shortLabel: 'Tài chính', icon: TrendingUp },
   ];
 
+  const displayName = user.displayName || (user.email ? user.email.replace('@roommaster.local', '') : 'Quản trị viên');
+  const initials = displayName
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-stone-50 select-none sm:select-auto">
-      {/* Mobile Overlay for Sidebar */}
-      {isSidebarOpen && (
-        <div 
-          onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 bg-stone-900/50 backdrop-blur-xs z-40 lg:hidden"
-        />
-      )}
-
-      {/* Fixed Sidebar */}
-      <aside 
-        className={cn(
-          "bg-stone-900 text-stone-400 w-64 h-screen shrink-0 flex flex-col justify-between z-50 fixed inset-y-0 left-0 lg:relative lg:translate-x-0 transition-transform duration-200 lg:transition-none shadow-2xl lg:shadow-none",
-          !isSidebarOpen ? "-translate-x-full lg:translate-x-0 lg:w-20" : "translate-x-0"
-        )}
-      >
-        <div className="p-5 sm:p-6 flex items-center justify-between shrink-0">
-          <div className={cn("flex items-center gap-3 overflow-hidden", !isSidebarOpen && "lg:hidden")}>
-            <div className="w-9 h-9 bg-emerald-500 rounded-xl flex items-center justify-center shrink-0 shadow-md shadow-emerald-900/30">
-              <Home className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-white font-black text-xl tracking-tight whitespace-nowrap">Quản lý phòng trọ</span>
-          </div>
-          <button 
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="p-2 hover:bg-stone-800 text-stone-400 hover:text-white rounded-xl lg:hidden active:bg-stone-700"
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        <nav className="mt-2 px-3 sm:px-4 space-y-1 flex-1 overflow-y-auto">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => {
-                setActivePage(item.id as Page);
-                if (window.innerWidth < 1024) setIsSidebarOpen(false);
-              }}
-              className={cn(
-                "w-full flex items-center gap-3 px-3.5 py-3 rounded-xl group transition-colors text-left",
-                activePage === item.id 
-                  ? "bg-emerald-600 text-white shadow-lg shadow-emerald-900/30" 
-                  : "hover:bg-stone-800 hover:text-stone-200"
-              )}
-            >
-              <item.icon className={cn("w-5 h-5 shrink-0", activePage === item.id ? "text-white" : "text-stone-400 group-hover:text-stone-200")} />
-              <span className={cn("font-bold text-sm", !isSidebarOpen && "lg:opacity-0 lg:w-0 lg:hidden")}>
-                {item.label}
-              </span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="p-4 border-t border-stone-800/80 shrink-0">
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-gradient-to-br from-[#F4F7FE] via-[#F7FAFF] to-[#EEF2FF] text-slate-800">
+      {/* Fixed Modern Glassmorphic Top Navigation Bar */}
+      <header className="h-14 lg:h-16 shrink-0 bg-white/85 backdrop-blur-md border-b border-indigo-100/90 shadow-[0_1px_14px_rgba(37,99,235,0.05)] z-40">
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
+          {/* Zone 1: Vibrant Brand Mark */}
           <button
-            onClick={handleLogout}
-            className={cn(
-              "w-full flex items-center gap-3 px-3.5 py-3 rounded-xl hover:bg-red-950/40 hover:text-red-400 text-stone-400 group transition-colors",
-              !isSidebarOpen && "lg:justify-center"
-            )}
+            onClick={() => setActivePage('dashboard')}
+            className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer whitespace-nowrap"
           >
-            <LogOut className="w-5 h-5 text-stone-400 group-hover:text-red-400 shrink-0" />
-            <span className={cn("font-bold text-sm", !isSidebarOpen && "lg:hidden")}>Đăng xuất</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-screen min-w-0 overflow-hidden relative">
-        {/* Fixed Top Header */}
-        <header className="h-14 sm:h-16 shrink-0 bg-white border-b border-stone-200 flex items-center justify-between px-3.5 sm:px-6 z-30 shadow-2xs">
-          <div className="flex items-center gap-2.5 sm:gap-4">
-            <button 
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-2 hover:bg-stone-100 rounded-xl text-stone-700 active:bg-stone-200"
-              title="Menu"
-            >
-              <Menu className="w-5 h-5 text-stone-700" />
-            </button>
-            <h1 className="text-base sm:text-lg font-black text-stone-900 truncate max-w-[170px] sm:max-w-none tracking-tight">
-              {navItems.find(i => i.id === activePage)?.label}
-            </h1>
-          </div>
-          
-          <div className="flex items-center gap-2 sm:gap-3">
-            <PWAInstallButton />
-            <div className="text-right hidden sm:block">
-              <p className="text-xs sm:text-sm font-bold text-stone-900 leading-tight">
-                {user.displayName || (user.email ? user.email.replace('@roommaster.local', '') : 'Quản trị viên')}
-              </p>
-              <p className="text-[11px] font-semibold text-stone-500">
-                {user.email?.endsWith('@roommaster.local') 
-                  ? `@${user.email.replace('@roommaster.local', '')}` 
-                  : user.email}
-              </p>
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-600/20 shrink-0">
+              <Home className="w-4 h-4" />
             </div>
-            <img 
-              src={user.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.displayName || (user.email ? user.email.replace('@roommaster.local', '') : 'Admin'))}&background=10b981&color=fff`} 
-              className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-stone-200 object-cover shadow-2xs"
-              alt="Avatar"
-              referrerPolicy="no-referrer"
-            />
-          </div>
-        </header>
+            <span className="font-display font-extrabold text-base tracking-tight bg-gradient-to-r from-slate-900 to-blue-900 bg-clip-text text-transparent">
+              Quản lý phòng trọ
+            </span>
+          </button>
 
-        {/* Scrollable Page Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 pb-24 lg:pb-6">
+          {/* Zone 2: Clean Desktop Navigation */}
+          <nav className="hidden lg:flex items-center h-full gap-2">
+            {navItems.map((item) => {
+              const isActive = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActivePage(item.id)}
+                  className={cn(
+                    "relative h-full px-3.5 inline-flex items-center gap-2 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                    isActive
+                      ? "text-blue-700 font-semibold"
+                      : "text-slate-600 hover:text-blue-700 font-medium"
+                  )}
+                >
+                  <item.icon className={cn("w-4 h-4 shrink-0", isActive ? "text-blue-600" : "text-slate-400")} />
+                  <span>{item.label}</span>
+                  {isActive && (
+                    <span className="absolute bottom-0 left-3 right-3 h-[2.5px] rounded-t-full bg-gradient-to-r from-blue-600 to-indigo-600" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: PWA Install, User Profile & Sign Out */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton />
+
+            <div className="hidden sm:block h-5 w-px bg-indigo-100" />
+
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shadow-sm shadow-indigo-500/20 shrink-0">
+                {initials || 'QT'}
+              </div>
+              <div className="hidden xl:block leading-tight">
+                <p className="text-xs font-semibold text-slate-900 max-w-[130px] truncate">
+                  {displayName}
+                </p>
+                <p className="text-[11px] text-slate-500 max-w-[130px] truncate">
+                  {user.email?.endsWith('@roommaster.local')
+                    ? `@${user.email.replace('@roommaster.local', '')}`
+                    : user.email}
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={handleLogout}
+              className="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-colors inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+              title="Đăng xuất"
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span className="hidden md:inline">Đăng xuất</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Scrollable Workspace Body */}
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-24 lg:pb-10">
           {activePage === 'dashboard' && <Dashboard />}
           {activePage === 'rooms' && <Rooms />}
-          {activePage === 'utilities' && <Utilities />}
+          {activePage === 'info' && <ResidencyInfo />}
           {activePage === 'finance' && <Finance />}
         </div>
+      </main>
 
-        {/* Mobile Bottom Navigation Bar (lg:hidden) */}
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-stone-200 z-40 px-2 py-1.5 flex items-center justify-around shadow-lg">
+      {/* Fixed Mobile Bottom Navigation Bar */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-indigo-100 shadow-[0_-4px_16px_rgba(37,99,235,0.06)] z-40 px-2 pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-4 h-14">
           {navItems.map((item) => {
             const isActive = activePage === item.id;
             return (
               <button
                 key={item.id}
-                onClick={() => setActivePage(item.id as Page)}
+                onClick={() => setActivePage(item.id)}
                 className={cn(
-                  "flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all min-w-[64px]",
-                  isActive ? "text-emerald-600 bg-emerald-50/80 font-black" : "text-stone-500 font-bold hover:text-stone-800"
+                  "relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors cursor-pointer",
+                  isActive ? "text-blue-700 font-semibold" : "text-slate-500 font-medium"
                 )}
               >
-                <item.icon className={cn("w-5 h-5 transition-transform", isActive ? "scale-110 text-emerald-600" : "text-stone-500")} />
-                <span className="text-[10px] mt-0.5 tracking-tight truncate max-w-[72px]">
-                  {item.label}
-                </span>
+                {isActive && (
+                  <span className="absolute top-0 left-4 right-4 h-[2.5px] rounded-b-full bg-gradient-to-r from-blue-600 to-indigo-600" />
+                )}
+                <item.icon className={cn("w-5 h-5", isActive ? "text-blue-600" : "text-slate-400")} />
+                <span className="truncate max-w-[76px]">{item.shortLabel}</span>
               </button>
             );
           })}
-        </nav>
-      </main>
+        </div>
+      </nav>
     </div>
   );
 }

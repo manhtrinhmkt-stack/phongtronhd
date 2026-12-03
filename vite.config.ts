@@ -17,8 +17,8 @@ export default defineConfig(() => {
           name: 'Quản lý phòng trọ',
           short_name: 'Phòng Trọ',
           description: 'Hệ thống quản lý phòng trọ thông minh toàn diện.',
-          theme_color: '#10b981',
-          background_color: '#fafaf9',
+          theme_color: '#2563eb',
+          background_color: '#f4f7fe',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -43,12 +43,26 @@ export default defineConfig(() => {
             },
           ],
         },
+        workbox: {
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        },
         devOptions: {
           enabled: true,
           type: 'module',
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            xlsx: ['xlsx'],
+            firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+            recharts: ['recharts'],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

@@ -20,14 +20,14 @@ export default function UtilityReadingModal({
   onInvoiceCreated
 }: UtilityReadingModalProps) {
   const [readings, setReadings] = useState<UtilityReading[]>([]);
-  const [globalServices, setGlobalServices] = useState<Service[]>([]);
+  const [, setGlobalServices] = useState<Service[]>([]);
   const [settings, setSettings] = useState<AppSettings>({
     electricityRate: 3500,
     waterRate: 20000,
     waterCalculationMethod: 'usage'
   });
 
-  const [formData, setFormData] = useState<Omit<UtilityReading, 'id'>>({
+  const getInitialFormData = (waterMethod: 'usage' | 'person' = 'usage'): Omit<UtilityReading, 'id'> => ({
     roomId: '',
     month: new Date().getMonth() + 1,
     year: new Date().getFullYear(),
@@ -36,41 +36,91 @@ export default function UtilityReadingModal({
     waterStart: 0,
     waterEnd: 0,
     occupantCount: 1,
-    waterCalculationMethod: 'usage',
+    waterCalculationMethod: waterMethod,
     createdAt: new Date().toISOString()
   });
 
+  const [formData, setFormData] = useState<Omit<UtilityReading, 'id'>>(() => getInitialFormData('usage'));
+
+  // Keep readings, services, and global settings warm so selecting a room never races with async fetches
   useEffect(() => {
-    if (!isOpen) return;
     const unsubReadings = firebaseService.subscribeUtilityReadings(setReadings);
     const unsubServices = firebaseService.subscribeServices(setGlobalServices);
-    firebaseService.getSettings().then(s => {
+    const unsubSettings = firebaseService.subscribeSettings((s) => {
       setSettings(s);
-      setFormData(prev => ({ ...prev, waterCalculationMethod: s.waterCalculationMethod }));
     });
     return () => {
       unsubReadings();
       unsubServices();
+      unsubSettings();
     };
+  }, []);
+
+  // Reset form cleanly each time the modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setFormData(getInitialFormData(settings.waterCalculationMethod || 'usage'));
+    }
   }, [isOpen]);
+
+  const getLatestReadingForRoom = (roomId: string): UtilityReading | undefined => {
+    const roomReadings = readings.filter(r => r.roomId === roomId);
+    if (roomReadings.length === 0) return undefined;
+    return [...roomReadings].sort((a, b) => {
+      if (b.year !== a.year) return b.year - a.year;
+      if (b.month !== a.month) return b.month - a.month;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    })[0];
+  };
+
+  const resolveRoomOccupantCount = (room?: Room, lastReading?: UtilityReading): number => {
+    if (!room) return 1;
+    const configured = Number(room.occupantCount);
+    const fromMembers = room.members && room.members.length > 0 ? room.members.length + 1 : 0;
+    if (configured > 0 || fromMembers > 0) {
+      return Math.max(configured || 0, fromMembers, 1);
+    }
+    if (lastReading?.occupantCount && Number(lastReading.occupantCount) > 0) {
+      return Number(lastReading.occupantCount);
+    }
+    return 1;
+  };
 
   if (!isOpen) return null;
 
-  const handleRoomChange = (roomId: string) => {
-    const lastReading = readings.find(r => r.roomId === roomId);
-    const room = rooms.find(r => r.id === roomId);
-    const occupantCount = room?.occupantCount || 1;
+  const selectedRoom = rooms.find(r => r.id === formData.roomId);
+  const hasPerPersonService = (selectedRoom?.services || []).some(s => s.unit === 'person');
 
-    setFormData({
-      ...formData,
+  const handleRoomChange = (roomId: string) => {
+    if (!roomId) {
+      setFormData(prev => ({
+        ...prev,
+        roomId: '',
+        electricityStart: 0,
+        electricityEnd: 0,
+        waterStart: 0,
+        waterEnd: 0,
+        occupantCount: 1,
+        waterCalculationMethod: settings.waterCalculationMethod || 'usage',
+      }));
+      return;
+    }
+
+    const lastReading = getLatestReadingForRoom(roomId);
+    const room = rooms.find(r => r.id === roomId);
+    const occupantCount = resolveRoomOccupantCount(room, lastReading);
+    const waterMethod = room?.waterCalculationMethod || settings.waterCalculationMethod || 'usage';
+
+    setFormData(prev => ({
+      ...prev,
       roomId,
       electricityStart: lastReading ? lastReading.electricityEnd : 0,
       waterStart: lastReading ? lastReading.waterEnd : 0,
       electricityEnd: lastReading ? lastReading.electricityEnd : 0,
       waterEnd: lastReading ? lastReading.waterEnd : 0,
       occupantCount,
-      waterCalculationMethod: room?.waterCalculationMethod || settings.waterCalculationMethod || 'usage',
-    });
+      waterCalculationMethod: waterMethod,
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -78,28 +128,35 @@ export default function UtilityReadingModal({
     const room = rooms.find(r => r.id === formData.roomId);
     if (!room) return;
 
-    // 1. Add reading
-    await firebaseService.addUtilityReading(formData);
+    const occupantCount = Math.max(1, Number(formData.occupantCount) || resolveRoomOccupantCount(room));
+    const submissionReading: Omit<UtilityReading, 'id'> = {
+      ...formData,
+      occupantCount,
+      createdAt: new Date().toISOString()
+    };
 
-    // 2. Determine rates
+    await firebaseService.addUtilityReading(submissionReading);
+
+    // Sync occupantCount back to room if changed so next month stays accurate
+    if (room.id && room.occupantCount !== occupantCount) {
+      await firebaseService.updateRoom(room.id, { occupantCount });
+    }
+
     const electricityRate = room.electricityRate ?? settings.electricityRate ?? 3500;
     const waterRate = room.waterRate ?? settings.waterRate ?? 20000;
     const waterCalcMethod = formData.waterCalculationMethod || room.waterCalculationMethod || settings.waterCalculationMethod || 'usage';
 
-    // 3. Calculate electricity & water costs
     const electricityUsage = Math.max(0, formData.electricityEnd - formData.electricityStart);
     const waterUsage = Math.max(0, formData.waterEnd - formData.waterStart);
     const electricityCost = electricityUsage * electricityRate;
-    
+
     let waterCost = 0;
-    const occupantCount = formData.occupantCount || room.occupantCount || 1;
     if (waterCalcMethod === 'person') {
       waterCost = occupantCount * waterRate;
     } else {
       waterCost = waterUsage * waterRate;
     }
 
-    // 4. Calculate service costs
     const activeServices = room.services || [];
 
     const serviceCosts = activeServices.map(s => {
@@ -111,12 +168,11 @@ export default function UtilityReadingModal({
     const totalServices = serviceCosts.reduce((acc, s) => acc + s.cost, 0);
     const totalAmount = room.price + electricityCost + waterCost + totalServices;
 
-    // 5. Generate text template
-    const waterDetail = waterCalcMethod === 'person' 
+    const waterDetail = waterCalcMethod === 'person'
       ? `${occupantCount} người x ${formatNumber(waterRate)}đ = ${formatNumber(waterCost)}đ`
       : `${waterUsage} khối x ${formatNumber(waterRate)}đ = ${formatNumber(waterCost)}đ (Chỉ số: ${formData.waterStart} -> ${formData.waterEnd})`;
 
-    const serviceDetails = serviceCosts.length > 0 
+    const serviceDetails = serviceCosts.length > 0
       ? serviceCosts.map(s => {
           if (s.unit === 'room') {
             return `   - ${s.name}: ${formatNumber(s.cost)}đ`;
@@ -127,7 +183,6 @@ export default function UtilityReadingModal({
 
     const formattedBankNumber = settings.bankAccountNumber?.replace(/(\d{4})(\d{3})(\d+)/, '$1 $2 $3') || settings.bankAccountNumber;
 
-    // User requested no "Nội dung" line in bank transfer section
     const bankInfo = settings.bankAccountNumber ? `----------------------------------
 THÔNG TIN CHUYỂN KHOẢN:
 - Ngân hàng: ${settings.bankName}
@@ -150,7 +205,6 @@ TỔNG CỘNG: ${formatNumber(totalAmount)}đ
 ${bankInfo}
     `.trim();
 
-    // 6. Create invoice
     const newInvoiceId = await firebaseService.addInvoice({
       roomId: formData.roomId,
       tenantName: room.tenantName || '',
@@ -199,112 +253,163 @@ ${bankInfo}
     .sort((a, b) => naturalCompare(a.name, b.name));
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div onClick={onClose} className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm" />
-      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-y-auto max-h-[90vh] pb-6 border border-stone-200">
-        <div className="p-6 border-b border-stone-100 flex justify-between items-center bg-stone-50/50">
-          <div className="flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-emerald-600" />
-            <h3 className="text-lg font-bold text-stone-900">Chốt số tháng này & Xuất hóa đơn</h3>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4">
+      <div onClick={onClose} className="absolute inset-0 bg-slate-900/45 backdrop-blur-xs" />
+      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col border border-indigo-100">
+        <div className="px-5 py-4 border-b border-indigo-100/80 flex justify-between items-center bg-gradient-to-r from-blue-50/80 to-indigo-50/50 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/20">
+              <Calculator className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Chốt số & Xuất hóa đơn</h3>
+              <p className="text-xs text-slate-500">Nhập chỉ số điện nước để tạo biên lai tháng</p>
+            </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-stone-200/60 rounded-lg">
-            <X className="w-5 h-5 text-stone-500" />
+          <button onClick={onClose} className="p-1.5 hover:bg-white/80 rounded-xl text-slate-500 cursor-pointer">
+            <X className="w-5 h-5" />
           </button>
         </div>
-        
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-5 overflow-y-auto">
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Tháng</label>
-              <input 
-                type="number" 
-                min={1} 
-                max={12} 
-                value={formData.month} 
-                onChange={(e) => setFormData({...formData, month: Number(e.target.value)})} 
-                className="w-full px-4 py-2 border border-stone-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-stone-900" 
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tháng</label>
+              <input
+                type="number"
+                min={1}
+                max={12}
+                value={formData.month}
+                onChange={(e) => setFormData({ ...formData, month: Number(e.target.value) })}
+                className="w-full px-3.5 py-2 border border-slate-200 bg-slate-50/60 focus:bg-white rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-semibold tabular-nums text-slate-900 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Năm</label>
-              <input 
-                type="number" 
-                value={formData.year} 
-                onChange={(e) => setFormData({...formData, year: Number(e.target.value)})} 
-                className="w-full px-4 py-2 border border-stone-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-stone-900" 
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Năm</label>
+              <input
+                type="number"
+                value={formData.year}
+                onChange={(e) => setFormData({ ...formData, year: Number(e.target.value) })}
+                className="w-full px-3.5 py-2 border border-slate-200 bg-slate-50/60 focus:bg-white rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-semibold tabular-nums text-slate-900 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Chọn phòng</label>
-            <select 
-              required 
-              value={formData.roomId} 
-              onChange={(e) => handleRoomChange(e.target.value)} 
-              className="w-full px-4 py-2 border border-stone-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-stone-900"
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Chọn phòng</label>
+            <select
+              required
+              value={formData.roomId}
+              onChange={(e) => handleRoomChange(e.target.value)}
+              className="w-full px-3.5 py-2.5 border border-slate-200 bg-slate-50/60 focus:bg-white rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 font-semibold text-slate-900 text-sm"
             >
               <option value="">-- Chọn phòng --</option>
-              {rentedRooms.map(room => (
-                <option key={room.id} value={room.id}>
-                  Phòng {room.name} {room.tenantName ? `(${room.tenantName})` : ''}
-                </option>
-              ))}
+              {rentedRooms.map(room => {
+                const roomOcc = resolveRoomOccupantCount(room, room.id ? getLatestReadingForRoom(room.id) : undefined);
+                return (
+                  <option key={room.id} value={room.id}>
+                    Phòng {room.name}{room.tenantName ? ` (${room.tenantName})` : ''} · {roomOcc} người
+                  </option>
+                );
+              })}
             </select>
           </div>
-          
+
           {/* Electricity readings */}
-          <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 space-y-3">
-            <h4 className="text-xs font-bold text-amber-800 uppercase tracking-wider flex items-center gap-2">
-              <Zap className="w-4 h-4 text-amber-600" /> 
+          <div className="bg-amber-50/60 p-4 rounded-xl border border-amber-200/70 space-y-3">
+            <h4 className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+              <Zap className="w-4 h-4 text-amber-600" />
               Chỉ số điện (kWh)
             </h4>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">Số điện cũ</label>
-                <FormattedNumericInput value={formData.electricityStart} onChange={(val) => setFormData({...formData, electricityStart: val})} className="w-full px-3 py-1.5 border border-amber-200 rounded-lg outline-none focus:ring-2 focus:ring-amber-500 font-bold text-stone-900" />
+                <label className="block text-xs font-medium text-amber-900/70 mb-1">Số điện cũ</label>
+                <FormattedNumericInput
+                  value={formData.electricityStart}
+                  onChange={(val) => setFormData(prev => ({ ...prev, electricityStart: val }))}
+                  className="w-full px-3 py-2 bg-white border border-amber-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 font-semibold tabular-nums text-slate-900 text-sm"
+                />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">Số điện mới</label>
-                <FormattedNumericInput value={formData.electricityEnd} onChange={(val) => setFormData({...formData, electricityEnd: val})} className="w-full px-3 py-1.5 border border-amber-200 rounded-lg outline-none focus:ring-2 focus:ring-amber-500 font-bold text-stone-900" />
+                <label className="block text-xs font-medium text-amber-900/70 mb-1">Số điện mới</label>
+                <FormattedNumericInput
+                  value={formData.electricityEnd}
+                  onChange={(val) => setFormData(prev => ({ ...prev, electricityEnd: val }))}
+                  className="w-full px-3 py-2 bg-white border border-amber-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 font-semibold tabular-nums text-slate-900 text-sm"
+                />
               </div>
             </div>
           </div>
 
           {/* Water readings */}
-          <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 space-y-3">
-            <h4 className="text-xs font-bold text-blue-800 uppercase tracking-wider flex items-center gap-2">
-              <Droplets className="w-4 h-4 text-blue-600" /> 
+          <div className="bg-sky-50/70 p-4 rounded-xl border border-sky-200/70 space-y-3">
+            <h4 className="text-xs font-bold text-sky-800 flex items-center gap-1.5">
+              <Droplets className="w-4 h-4 text-sky-600" />
               Chỉ số nước
             </h4>
             {formData.waterCalculationMethod === 'person' ? (
               <div>
-                <label className="block text-[10px] font-bold text-blue-700 uppercase mb-1">Số người ở trong phòng</label>
-                <input 
-                  type="number" 
+                <label className="block text-xs font-medium text-sky-900/70 mb-1">Số người ở trong phòng</label>
+                <input
+                  type="number"
                   min={1}
-                  value={formData.occupantCount} 
-                  onChange={(e) => setFormData({...formData, occupantCount: Number(e.target.value)})} 
-                  className="w-full px-4 py-2 border border-blue-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold text-stone-900" 
+                  value={formData.occupantCount ?? 1}
+                  onChange={(e) => setFormData(prev => ({ ...prev, occupantCount: Math.max(1, Number(e.target.value) || 1) }))}
+                  className="w-full px-3.5 py-2 bg-white border border-sky-200 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-semibold tabular-nums text-slate-900 text-sm"
                 />
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-blue-700 uppercase mb-1">Số nước cũ (m³)</label>
-                  <FormattedNumericInput value={formData.waterStart} onChange={(val) => setFormData({...formData, waterStart: val})} className="w-full px-3 py-1.5 border border-blue-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 font-bold text-stone-900" />
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-medium text-sky-900/70 mb-1">Số nước cũ (m³)</label>
+                    <FormattedNumericInput
+                      value={formData.waterStart}
+                      onChange={(val) => setFormData(prev => ({ ...prev, waterStart: val }))}
+                      className="w-full px-3 py-2 bg-white border border-sky-200 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-semibold tabular-nums text-slate-900 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-sky-900/70 mb-1">Số nước mới (m³)</label>
+                    <FormattedNumericInput
+                      value={formData.waterEnd}
+                      onChange={(val) => setFormData(prev => ({ ...prev, waterEnd: val }))}
+                      className="w-full px-3 py-2 bg-white border border-sky-200 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-semibold tabular-nums text-slate-900 text-sm"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-blue-700 uppercase mb-1">Số nước mới (m³)</label>
-                  <FormattedNumericInput value={formData.waterEnd} onChange={(val) => setFormData({...formData, waterEnd: val})} className="w-full px-3 py-1.5 border border-blue-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 font-bold text-stone-900" />
-                </div>
+                {hasPerPersonService && (
+                  <div>
+                    <label className="block text-xs font-medium text-sky-900/70 mb-1">
+                      Số người ở trong phòng (áp dụng cho dịch vụ tính theo người)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={formData.occupantCount ?? 1}
+                      onChange={(e) => setFormData(prev => ({ ...prev, occupantCount: Math.max(1, Number(e.target.value) || 1) }))}
+                      className="w-full px-3.5 py-2 bg-white border border-sky-200 rounded-xl outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 font-semibold tabular-nums text-slate-900 text-sm"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          <div className="pt-4 flex gap-3">
-            <button type="button" onClick={onClose} className="flex-1 py-2.5 px-4 border border-stone-200 text-stone-700 font-bold rounded-xl hover:bg-stone-50 transition-colors">Hủy</button>
-            <button type="submit" className="flex-1 py-2.5 px-4 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-colors shadow-md shadow-emerald-200">Lưu & Xuất hóa đơn</button>
+          <div className="pt-4 border-t border-slate-100 flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 border border-slate-200 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 transition-colors text-sm cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold rounded-xl hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-600/20 transition-all text-sm cursor-pointer"
+            >
+              Lưu & Xuất hóa đơn
+            </button>
           </div>
         </form>
       </div>

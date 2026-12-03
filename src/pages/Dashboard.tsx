@@ -1,10 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { firebaseService } from '../firebaseService';
 import { Room, Invoice, formatNumber } from '../types';
-import { Home, Users, FileText, AlertTriangle, TrendingUp, CheckCircle2, Trash2, Eye, Calculator } from 'lucide-react';
+import {
+  Home,
+  Users,
+  DoorOpen,
+  Receipt,
+  CheckCircle2,
+  Trash2,
+  Eye,
+  Calculator,
+  FileSpreadsheet,
+  ArrowUpRight
+} from 'lucide-react';
 import ConfirmModal from '../components/ConfirmModal';
 import InvoiceDetailModal from '../components/InvoiceDetailModal';
 import UtilityReadingModal from '../components/UtilityReadingModal';
+import { exportDashboardOverviewReport } from '../utils/exportExcel';
 
 export default function Dashboard() {
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -55,41 +67,16 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div className="space-y-4 sm:space-y-8 animate-pulse">
-        {/* Banner Skeleton */}
-        <div className="h-28 bg-stone-200/80 rounded-2xl" />
-
-        {/* Stats Grid Skeleton */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+      <div className="space-y-6">
+        <div className="h-32 bg-blue-100/70 rounded-2xl" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map(i => (
-            <div key={i} className="bg-white p-4 rounded-2xl border border-stone-200 h-28 flex flex-col justify-between">
-              <div className="w-8 h-8 bg-stone-200 rounded-xl" />
-              <div className="space-y-1.5">
-                <div className="w-20 h-3 bg-stone-200 rounded-md" />
-                <div className="w-12 h-6 bg-stone-300 rounded-md" />
-              </div>
-            </div>
+            <div key={i} className="bg-white border border-indigo-100 rounded-2xl p-5 h-32" />
           ))}
         </div>
-
-        {/* Recent activity & status skeleton */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8">
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
-            <div className="w-32 h-5 bg-stone-200 rounded-md" />
-            <div className="space-y-3">
-              <div className="w-full h-12 bg-stone-100 rounded-xl" />
-              <div className="w-full h-12 bg-stone-100 rounded-xl" />
-              <div className="w-full h-12 bg-stone-100 rounded-xl" />
-            </div>
-          </div>
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 space-y-4">
-            <div className="w-32 h-5 bg-stone-200 rounded-md" />
-            <div className="space-y-4 pt-2">
-              <div className="w-full h-4 bg-stone-100 rounded-full" />
-              <div className="w-full h-4 bg-stone-100 rounded-full" />
-              <div className="w-full h-4 bg-stone-100 rounded-full" />
-            </div>
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-8 bg-white border border-indigo-100 rounded-2xl h-80" />
+          <div className="lg:col-span-4 bg-white border border-indigo-100 rounded-2xl h-80" />
         </div>
       </div>
     );
@@ -97,130 +84,178 @@ export default function Dashboard() {
 
   const rentedRoomsCount = rooms.filter(r => r.status === 'Rented').length;
   const emptyRoomsCount = rooms.filter(r => r.status === 'Empty').length;
-  const unpaidInvoicesCount = invoices.filter(i => i.status === 'Unpaid').length;
+  const repairingRoomsCount = rooms.filter(r => r.status === 'Repairing').length;
+  const unpaidInvoices = invoices.filter(i => i.status === 'Unpaid');
+  const unpaidAmount = unpaidInvoices.reduce((sum, i) => sum + i.totalAmount, 0);
+  const occupancyRate = rooms.length > 0 ? Math.round((rentedRoomsCount / rooms.length) * 100) : 0;
 
-  const stats = [
-    { 
-      label: 'Tổng số phòng', 
-      value: rooms.length, 
-      icon: Home, 
-      color: 'bg-blue-500',
-      detail: 'Tất cả các phòng'
-    },
-    { 
-      label: 'Phòng đã thuê', 
-      value: rentedRoomsCount, 
-      icon: Users, 
-      color: 'bg-emerald-500',
-      detail: 'Đang có người ở'
-    },
-    { 
-      label: 'Phòng còn trống', 
-      value: emptyRoomsCount, 
-      icon: Home, 
-      color: 'bg-amber-500',
-      detail: 'Sẵn sàng cho thuê'
-    },
-    { 
-      label: 'Hóa đơn chưa thu', 
-      value: unpaidInvoicesCount, 
-      icon: FileText, 
-      color: 'bg-red-500',
-      detail: 'Cần thu tiền'
-    },
-  ];
-
-  const recentInvoices = invoices.slice(0, 5);
+  const recentInvoices = invoices.slice(0, 6);
 
   return (
-    <div className="space-y-4 sm:space-y-8">
-      {/* Top Banner with Chốt số tháng này Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-emerald-900 text-white p-4 sm:p-6 rounded-2xl shadow-md relative overflow-hidden">
-        <div className="relative z-10">
-          <h2 className="text-lg sm:text-2xl font-black tracking-tight">Tổng quan quản lý phòng trọ</h2>
-          <p className="text-xs sm:text-sm font-semibold text-emerald-200 mt-0.5 sm:mt-1">
-            Chốt số điện nước, quản lý doanh thu và theo dõi hóa đơn
+    <div className="space-y-6">
+      {/* Vibrant Modern Sapphire-Indigo Hero Banner */}
+      <section className="rounded-2xl bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0284C7] text-white p-5 sm:p-7 shadow-[0_12px_32px_rgba(37,99,235,0.22)]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-sky-200 tracking-wide">
+              Bảng điều khiển vận hành
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              Tổng quan phòng trọ
+            </h1>
+            <p className="text-xs sm:text-sm text-blue-100 max-w-xl">
+              Theo dõi tỷ lệ lấp đầy, chốt chỉ số điện nước hàng tháng và quản lý thu tiền tức thì.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+            <button
+              onClick={() => exportDashboardOverviewReport(rooms, invoices)}
+              className="px-4 py-2.5 bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold rounded-xl inline-flex items-center justify-center gap-2 text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap backdrop-blur-xs"
+              title="Xuất báo cáo tổng quan ra file Excel"
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              <span>Xuất Excel</span>
+            </button>
+            <button
+              onClick={() => setIsReadingModalOpen(true)}
+              className="px-5 py-2.5 bg-white hover:bg-blue-50 text-blue-700 font-bold rounded-xl inline-flex items-center justify-center gap-2 text-xs sm:text-sm shadow-lg shadow-blue-950/15 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Calculator className="w-4 h-4 shrink-0" />
+              <span>Chốt số tháng này</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Modern Colorful Soft-Elevated KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+        <div className="bg-white border border-indigo-100/80 rounded-2xl p-4 sm:p-5 shadow-[0_2px_14px_rgba(30,58,138,0.04)]">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">Tổng số phòng</span>
+            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <Home className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">
+              {formatNumber(rooms.length)}
+            </span>
+            <span className="text-xs font-medium text-slate-400">phòng</span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1.5">Toàn bộ danh mục hiện có</p>
+        </div>
+
+        <div className="bg-white border border-emerald-100/90 rounded-2xl p-4 sm:p-5 shadow-[0_2px_14px_rgba(16,185,129,0.05)]">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">Đang cho thuê</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl sm:text-3xl font-extrabold text-emerald-600 tabular-nums">
+              {formatNumber(rentedRoomsCount)}
+            </span>
+            <span className="text-xs font-semibold text-emerald-600 tabular-nums">
+              ({occupancyRate}%)
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1.5">Phòng đang có khách ở</p>
+        </div>
+
+        <div className="bg-white border border-sky-100/90 rounded-2xl p-4 sm:p-5 shadow-[0_2px_14px_rgba(14,165,233,0.05)]">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">Phòng còn trống</span>
+            <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <DoorOpen className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl sm:text-3xl font-extrabold text-sky-600 tabular-nums">
+              {formatNumber(emptyRoomsCount)}
+            </span>
+            <span className="text-xs font-medium text-slate-400">phòng</span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1.5">
+            {repairingRoomsCount > 0 ? `${repairingRoomsCount} phòng đang sửa` : 'Sẵn sàng đón khách mới'}
           </p>
         </div>
-        <button
-          onClick={() => setIsReadingModalOpen(true)}
-          className="relative z-10 w-full sm:w-auto bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-white font-black px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl flex items-center justify-center gap-2 shadow-lg transition-all shrink-0 text-sm sm:text-base cursor-pointer"
-        >
-          <Calculator className="w-4 h-4 sm:w-5 sm:h-5" />
-          <span>Chốt số tháng này</span>
-        </button>
-        {/* Background glow */}
-        <div className="absolute -right-10 -bottom-10 w-36 sm:w-40 h-36 sm:h-40 bg-emerald-500/20 rounded-full blur-2xl pointer-events-none" />
-      </div>
 
-      {/* Stats Grid - 2 cols on phone, 4 on desktop */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-        {stats.map((stat, idx) => (
-          <div key={idx} className="bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200 shadow-2xs hover:shadow-md transition-all">
-            <div className="flex items-center justify-between mb-2 sm:mb-3">
-              <div className={`${stat.color} p-2 sm:p-2.5 rounded-xl text-white shadow-2xs`}>
-                <stat.icon className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
+        <div className="bg-white border border-rose-100/90 rounded-2xl p-4 sm:p-5 shadow-[0_2px_14px_rgba(244,63,94,0.05)]">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-semibold text-slate-500">Hóa đơn chưa thu</span>
+            <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <Receipt className="w-4 h-4" />
             </div>
-            <h3 className="text-stone-500 text-[10px] sm:text-xs font-bold uppercase tracking-wider">{stat.label}</h3>
-            <p className="text-xl sm:text-2xl font-black text-stone-900 mt-0.5 sm:mt-1">{formatNumber(stat.value)}</p>
-            <p className="text-[11px] sm:text-xs text-stone-500 mt-1 font-semibold truncate">{stat.detail}</p>
           </div>
-        ))}
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl sm:text-3xl font-extrabold text-rose-600 tabular-nums">
+              {formatNumber(unpaidInvoices.length)}
+            </span>
+            <span className="text-xs font-medium text-slate-400">hóa đơn</span>
+          </div>
+          <p className="text-xs text-rose-600 tabular-nums font-semibold mt-1.5 truncate">
+            {unpaidAmount > 0 ? `Chờ thu: ${formatNumber(unpaidAmount)}đ` : 'Đã thu đủ toàn bộ'}
+          </p>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8">
-        {/* Recent Activity / Invoices */}
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-2xs overflow-hidden">
-          <div className="p-4 sm:p-6 border-b border-stone-100 flex items-center justify-between">
-            <h3 className="font-bold text-stone-900 text-base sm:text-lg">Hóa đơn gần đây</h3>
-            <TrendingUp className="w-5 h-5 text-stone-400" />
+      {/* Main Content Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Recent Invoices */}
+        <section className="lg:col-span-8 bg-white border border-indigo-100/80 rounded-2xl shadow-[0_2px_16px_rgba(30,58,138,0.04)] overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h2 className="font-display font-bold text-slate-900 text-base">Hóa đơn gần đây</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Chọn một dòng để xem chi tiết & sao chép tin nhắn gửi khách</p>
+            </div>
+            <span className="text-xs font-medium tabular-nums text-slate-400">
+              {recentInvoices.length} / {invoices.length} hóa đơn
+            </span>
           </div>
-          <div className="divide-y divide-stone-100">
+
+          <div className="divide-y divide-slate-100">
             {recentInvoices.length > 0 ? recentInvoices.map((invoice) => {
               const room = rooms.find(r => r.id === invoice.roomId);
+              const isPaid = invoice.status === 'Paid';
               return (
-                <div 
-                  key={invoice.id} 
+                <div
+                  key={invoice.id}
                   onClick={() => setSelectedInvoice(invoice)}
-                  className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-stone-50 transition-colors cursor-pointer group"
+                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-blue-50/40 transition-colors cursor-pointer group"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className={cn(
-                      "w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0",
-                      invoice.status === 'Paid' ? "bg-emerald-100 text-emerald-600" : "bg-red-100 text-red-600"
-                    )}>
-                      {invoice.status === 'Paid' ? <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" /> : <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-slate-900 text-sm group-hover:text-blue-700 transition-colors truncate">
+                        Phòng {room?.name || 'N/A'} {invoice.tenantName ? `· ${invoice.tenantName}` : ''}
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-600 shrink-0 hidden sm:inline" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="font-bold text-stone-900 text-sm sm:text-base group-hover:text-emerald-600 transition-colors truncate">
-                        Phòng {room?.name || 'N/A'} {invoice.tenantName ? `(${invoice.tenantName})` : ''}
-                      </p>
-                      <p className="text-xs text-stone-500 font-semibold">Tháng {invoice.month}/{invoice.year}</p>
-                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      Tháng {invoice.month}/{invoice.year}
+                      <span className="mx-1.5 text-slate-300">·</span>
+                      <span className={isPaid ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}>
+                        {isPaid ? 'Đã thu' : 'Chưa thu'}
+                      </span>
+                    </p>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-stone-100/80">
-                    <div className="text-left sm:text-right">
-                      <p className="font-black text-stone-900 text-sm sm:text-base">{formatNumber(invoice.totalAmount)}đ</p>
-                      <p className={cn(
-                        "text-[10px] font-bold uppercase tracking-wider",
-                        invoice.status === 'Paid' ? "text-emerald-600" : "text-red-600"
-                      )}>
-                        {invoice.status === 'Paid' ? 'Đã thu' : 'Chưa thu'}
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                    <span className="font-bold tabular-nums text-slate-900 text-sm sm:text-base">
+                      {formatNumber(invoice.totalAmount)}đ
+                    </span>
 
                     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => setSelectedInvoice(invoice)}
-                        className="p-1.5 sm:p-2 hover:bg-emerald-50 rounded-lg text-emerald-600"
+                        className="p-1.5 hover:bg-blue-100/70 rounded-lg text-blue-600 transition-colors cursor-pointer"
                         title="Xem chi tiết hóa đơn"
                       >
-                        <Eye className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <Eye className="w-4 h-4" />
                       </button>
-                      {invoice.status === 'Unpaid' && (
-                        <button 
+                      {!isPaid && (
+                        <button
                           onClick={() => {
                             setConfirmConfig({
                               isOpen: true,
@@ -231,13 +266,13 @@ export default function Dashboard() {
                               }
                             });
                           }}
-                          className="p-1.5 sm:p-2 hover:bg-emerald-50 rounded-lg text-emerald-600"
+                          className="p-1.5 hover:bg-emerald-50 rounded-lg text-emerald-600 transition-colors cursor-pointer"
                           title="Đánh dấu đã thu"
                         >
-                          <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                          <CheckCircle2 className="w-4 h-4" />
                         </button>
                       )}
-                      <button 
+                      <button
                         onClick={() => {
                           setConfirmConfig({
                             isOpen: true,
@@ -248,67 +283,94 @@ export default function Dashboard() {
                             }
                           });
                         }}
-                        className="p-1.5 sm:p-2 hover:bg-red-50 rounded-lg text-red-600"
+                        className="p-1.5 hover:bg-rose-50 rounded-lg text-rose-500 transition-colors cursor-pointer"
                         title="Xóa hóa đơn"
                       >
-                        <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
                 </div>
               );
             }) : (
-              <div className="p-8 text-center text-stone-400 font-semibold text-sm">
-                Chưa có hóa đơn nào
+              <div className="px-6 py-12 text-center text-slate-400 text-sm">
+                Chưa có hóa đơn nào. Bấm <strong className="text-blue-600">"Chốt số tháng này"</strong> để tạo hóa đơn đầu tiên.
               </div>
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Room Status Overview */}
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-2xs p-4 sm:p-6">
-          <h3 className="font-bold text-stone-900 mb-4 sm:mb-6 text-base sm:text-lg">Trạng thái phòng</h3>
-          <div className="space-y-4">
-            {['Rented', 'Empty', 'Repairing'].map((status) => {
-              const count = rooms.filter(r => r.status === status).length;
-              const percentage = rooms.length > 0 ? (count / rooms.length) * 100 : 0;
-              const label = status === 'Rented' ? 'Đã thuê' : status === 'Empty' ? 'Trống' : 'Đang sửa chữa';
-              const color = status === 'Rented' ? 'bg-emerald-500' : status === 'Empty' ? 'bg-blue-500' : 'bg-amber-500';
-              
+        {/* Occupancy Breakdown Panel */}
+        <section className="lg:col-span-4 bg-white border border-indigo-100/80 rounded-2xl p-5 shadow-[0_2px_16px_rgba(30,58,138,0.04)] space-y-5">
+          <div>
+            <h2 className="font-display font-bold text-slate-900 text-base">Cơ cấu trạng thái phòng</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Tỷ lệ lấp đầy thực tế</p>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs font-medium text-slate-500">Tỷ lệ đang thuê</span>
+              <span className="text-2xl font-extrabold text-blue-700 tabular-nums">{occupancyRate}%</span>
+            </div>
+            <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+              {rooms.length > 0 && (
+                <>
+                  <div
+                    style={{ width: `${(rentedRoomsCount / rooms.length) * 100}%` }}
+                    className="h-full bg-gradient-to-r from-blue-600 to-indigo-500"
+                  />
+                  <div
+                    style={{ width: `${(emptyRoomsCount / rooms.length) * 100}%` }}
+                    className="h-full bg-sky-300"
+                  />
+                  <div
+                    style={{ width: `${(repairingRoomsCount / rooms.length) * 100}%` }}
+                    className="h-full bg-amber-400"
+                  />
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100 border-t border-slate-100">
+            {[
+              { status: 'Rented', label: 'Đã thuê', count: rentedRoomsCount, swatch: 'bg-blue-600', text: 'text-blue-700' },
+              { status: 'Empty', label: 'Phòng trống', count: emptyRoomsCount, swatch: 'bg-sky-400', text: 'text-sky-700' },
+              { status: 'Repairing', label: 'Đang sửa chữa', count: repairingRoomsCount, swatch: 'bg-amber-400', text: 'text-amber-700' },
+            ].map((item) => {
+              const pct = rooms.length > 0 ? Math.round((item.count / rooms.length) * 100) : 0;
               return (
-                <div key={status}>
-                  <div className="flex justify-between text-xs sm:text-sm mb-1.5">
-                    <span className="text-stone-700 font-semibold">{label}</span>
-                    <span className="font-bold text-stone-900">{count} ({Math.round(percentage)}%)</span>
+                <div key={item.status} className="py-3 flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-2.5 h-2.5 rounded-sm shrink-0 ${item.swatch}`} />
+                    <span className="text-slate-700 font-medium">{item.label}</span>
                   </div>
-                  <div className="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
-                    <div 
-                      style={{ width: `${percentage}%` }}
-                      className={`h-full ${color}`}
-                    />
+                  <div className="tabular-nums text-xs sm:text-sm">
+                    <span className={`font-bold ${item.text}`}>{item.count}</span>
+                    <span className="text-slate-400 ml-1.5">({pct}%)</span>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        </section>
       </div>
 
-      <UtilityReadingModal 
+      <UtilityReadingModal
         isOpen={isReadingModalOpen}
         rooms={rooms}
         onClose={() => setIsReadingModalOpen(false)}
         onInvoiceCreated={(createdInvoice) => setSelectedInvoice(createdInvoice)}
       />
 
-      <InvoiceDetailModal 
+      <InvoiceDetailModal
         invoice={selectedInvoice}
         rooms={rooms}
         tenants={[]}
         onClose={() => setSelectedInvoice(null)}
       />
 
-      <ConfirmModal 
+      <ConfirmModal
         isOpen={confirmConfig.isOpen}
         onClose={() => setConfirmConfig({ ...confirmConfig, isOpen: false })}
         onConfirm={confirmConfig.onConfirm}
@@ -317,8 +379,4 @@ export default function Dashboard() {
       />
     </div>
   );
-}
-
-function cn(...inputs: any[]) {
-  return inputs.filter(Boolean).join(' ');
 }

@@ -13,7 +13,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { Room, Tenant, Contract, UtilityReading, Service, Invoice, Expense, AppSettings, SyncOptions } from './types';
+import { Room, Tenant, Contract, UtilityReading, Service, Invoice, Expense, AppSettings, SyncOptions, StayRecord } from './types';
 
 // Generic handle error function as per guidelines
 const handleFirestoreError = (error: any, operation: string, path: string) => {
@@ -199,6 +199,30 @@ export const firebaseService = {
     try {
       await deleteDoc(doc(db, 'expenses', id));
     } catch (err) { handleFirestoreError(err, 'delete', `expenses/${id}`); }
+  },
+
+  // Stay History (Lịch sử lưu trú ra/vào)
+  subscribeStayHistory: (callback: (records: StayRecord[]) => void) => {
+    return onSnapshot(query(collection(db, 'stayHistory'), orderBy('createdAt', 'desc')), (snapshot) => {
+      const records = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as StayRecord));
+      callback(records);
+    }, (err) => handleFirestoreError(err, 'subscribe', 'stayHistory'));
+  },
+  addStayRecord: async (record: Omit<StayRecord, 'id'>) => {
+    try {
+      const docRef = await addDoc(collection(db, 'stayHistory'), record);
+      return docRef.id;
+    } catch (err) { handleFirestoreError(err, 'add', 'stayHistory'); }
+  },
+  updateStayRecord: async (id: string, record: Partial<StayRecord>) => {
+    try {
+      await updateDoc(doc(db, 'stayHistory', id), record);
+    } catch (err) { handleFirestoreError(err, 'update', `stayHistory/${id}`); }
+  },
+  deleteStayRecord: async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'stayHistory', id));
+    } catch (err) { handleFirestoreError(err, 'delete', `stayHistory/${id}`); }
   },
 
   // Settings

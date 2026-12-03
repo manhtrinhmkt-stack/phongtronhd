@@ -26,38 +26,42 @@ export default function ConfirmModal({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div 
+      <div
         onClick={onClose}
-        className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm"
+        className="absolute inset-0 bg-slate-900/45 backdrop-blur-xs"
       />
-      <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl overflow-hidden border border-stone-200">
-        <div className="p-6 text-center">
-          <div className={`w-12 h-12 mx-auto rounded-full flex items-center justify-center mb-4 ${
-            type === 'danger' ? 'bg-red-100 text-red-600' : 
-            type === 'warning' ? 'bg-amber-100 text-amber-600' : 
-            'bg-blue-100 text-blue-600'
-          }`}>
-            <AlertTriangle className="w-6 h-6" />
+      <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl overflow-hidden border border-indigo-100">
+        <div className="p-6">
+          <div className="flex items-start gap-3.5">
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              type === 'danger' ? 'bg-rose-50 text-rose-600' :
+              type === 'warning' ? 'bg-amber-50 text-amber-600' :
+              'bg-blue-50 text-blue-600'
+            }`}>
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-slate-900">{title}</h3>
+              <p className="text-sm text-slate-600 mt-1 leading-relaxed">{message}</p>
+            </div>
           </div>
-          <h3 className="text-lg font-bold text-stone-900 mb-2">{title}</h3>
-          <p className="text-sm font-semibold text-stone-500 mb-6">{message}</p>
-          
-          <div className="flex gap-3">
-            <button 
+
+          <div className="flex justify-end gap-2.5 mt-6 pt-4 border-t border-slate-100">
+            <button
               onClick={onClose}
-              className="flex-1 py-2 px-4 border border-stone-200 text-stone-700 font-bold rounded-xl hover:bg-stone-50 transition-colors"
+              className="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs sm:text-sm rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
             >
               {cancelText}
             </button>
-            <button 
+            <button
               onClick={() => {
                 onConfirm();
                 onClose();
               }}
-              className={`flex-1 py-2 px-4 text-white font-bold rounded-xl transition-colors shadow-md ${
-                type === 'danger' ? 'bg-red-600 hover:bg-red-700 shadow-red-200' : 
-                type === 'warning' ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-200' : 
-                'bg-blue-600 hover:bg-blue-700 shadow-blue-200'
+              className={`px-4 py-2 text-white font-semibold text-xs sm:text-sm rounded-xl transition-colors cursor-pointer shadow-sm ${
+                type === 'danger' ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20' :
+                type === 'warning' ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20' :
+                'bg-blue-600 hover:bg-blue-700 shadow-blue-600/20'
               }`}
             >
               {confirmText}

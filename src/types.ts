@@ -5,6 +5,44 @@ export interface RoomServiceConfig {
   unit: 'room' | 'person' | 'usage';
 }
 
+export type TempResidenceStatus = 'NotRegistered' | 'Pending' | 'Registered' | 'Expired';
+
+export interface ResidencyMember {
+  id: string;
+  name: string;
+  phone?: string;
+  idNumber?: string;
+  birthDate?: string;
+  gender?: 'Nam' | 'Nữ' | 'Khác';
+  hometown?: string;
+  relation?: string;
+  vehiclePlate?: string;
+  tempResidenceStatus?: TempResidenceStatus;
+  tempResidenceDate?: string;
+  checkInDate?: string;
+}
+
+export interface StayRecord {
+  id?: string;
+  roomId: string;
+  roomName: string;
+  tenantName: string;
+  tenantPhone?: string;
+  tenantIdNumber?: string;
+  tenantHometown?: string;
+  checkInDate?: string;
+  checkOutDate?: string;
+  contractDate?: string;
+  contractEndDate?: string;
+  deposit?: number;
+  occupantCount?: number;
+  tempResidenceStatus?: TempResidenceStatus;
+  vehiclePlate?: string;
+  members?: ResidencyMember[];
+  note?: string;
+  createdAt: string;
+}
+
 export interface Room {
   id?: string;
   name: string;
@@ -18,6 +56,28 @@ export interface Room {
   occupantCount?: number;
   services?: RoomServiceConfig[];
   note?: string;
+  // Residency & Stay Information
+  tenantIdNumber?: string;
+  tenantIdIssueDate?: string;
+  tenantIdIssuePlace?: string;
+  tenantBirthDate?: string;
+  tenantGender?: 'Nam' | 'Nữ' | 'Khác';
+  tenantHometown?: string;
+  tenantOccupation?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  vehiclePlate?: string;
+  checkInDate?: string;
+  checkOutDate?: string;
+  contractDate?: string;
+  contractEndDate?: string;
+  deposit?: number;
+  tempResidenceStatus?: TempResidenceStatus;
+  tempResidenceDate?: string;
+  tempResidenceExpiry?: string;
+  tempResidenceNote?: string;
+  members?: ResidencyMember[];
+  residencyNote?: string;
 }
 
 export interface Tenant {

@@ -108,15 +108,40 @@
         "description": { "type": "string" }
       },
       "required": ["type", "amount", "date"]
+    },
+    "StayRecord": {
+      "title": "StayRecord",
+      "description": "Check-in and check-out residency history per room",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "roomName": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "tenantPhone": { "type": "string" },
+        "tenantIdNumber": { "type": "string" },
+        "tenantHometown": { "type": "string" },
+        "checkInDate": { "type": "string", "format": "date" },
+        "checkOutDate": { "type": "string", "format": "date" },
+        "contractDate": { "type": "string", "format": "date" },
+        "contractEndDate": { "type": "string", "format": "date" },
+        "deposit": { "type": "number" },
+        "occupantCount": { "type": "number" },
+        "tempResidenceStatus": { "type": "string", "enum": ["NotRegistered", "Pending", "Registered", "Expired"] },
+        "vehiclePlate": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomName", "tenantName", "createdAt"]
     }
   },
   "firestore": {
-    "rooms": { "schema": "Room", "description": "Collection of rooms" },
+    "rooms": { "schema": "Room", "description": "Collection of rooms and active residency info" },
     "tenants": { "schema": "Tenant", "description": "Collection of tenants" },
     "contracts": { "schema": "Contract", "description": "Collection of contracts" },
     "utilityReadings": { "schema": "UtilityReading", "description": "Collection of utility readings" },
     "services": { "schema": "Service", "description": "Collection of services" },
     "invoices": { "schema": "Invoice", "description": "Collection of invoices" },
-    "expenses": { "schema": "Expense", "description": "Collection of expenses" }
+    "expenses": { "schema": "Expense", "description": "Collection of expenses" },
+    "stayHistory": { "schema": "StayRecord", "description": "Collection of past check-in/check-out residency records" }
   }
 }
