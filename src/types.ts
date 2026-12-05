@@ -12,6 +12,8 @@ export interface ResidencyMember {
   name: string;
   phone?: string;
   idNumber?: string;
+  idIssueDate?: string;
+  idIssuePlace?: string;
   birthDate?: string;
   gender?: 'Nam' | 'Nữ' | 'Khác';
   hometown?: string;
@@ -193,4 +195,20 @@ export const naturalCompare = (aStr: string = '', bStr: string = ''): number => 
   }
 
   return aStr.localeCompare(bStr, 'vi', { sensitivity: 'base' });
+};
+
+export const parseRoomName = (rawName: string = ''): { roomNumber: string; extraLabel: string } => {
+  const trimmed = rawName.trim();
+  const withoutPrefix = trimmed.replace(/^(?:phòng|p\.?)\s*/i, '');
+  const match = withoutPrefix.match(/^([^\-–:]+?)\s*[\-–:]\s*(.+)$/);
+  if (match) {
+    return {
+      roomNumber: match[1].trim(),
+      extraLabel: match[2].trim(),
+    };
+  }
+  return {
+    roomNumber: withoutPrefix || trimmed || '—',
+    extraLabel: '',
+  };
 };

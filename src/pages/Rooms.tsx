@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { firebaseService } from '../firebaseService';
-import { Room, AppSettings, Service, formatNumber, naturalCompare } from '../types';
+import { Room, AppSettings, Service, RoomServiceConfig, formatNumber, naturalCompare, parseRoomName } from '../types';
 import {
   Plus,
   Edit2,
@@ -147,9 +147,19 @@ export default function Rooms() {
 
   const handleSyncRoomWithGlobalDefaults = () => {
     const updatedServices = (formData.services || []).map(s => {
-      const matchedTemplate = globalServices.find(gs => gs.name === s.name);
+      const sameNameTemplates = globalServices.filter(gs => gs.name === s.name);
+      const matchedTemplate =
+        (s.id ? globalServices.find(gs => gs.id === s.id) : undefined) ||
+        globalServices.find(gs => gs.name === s.name && gs.price === s.price && gs.unit === s.unit) ||
+        (sameNameTemplates.length === 1 ? sameNameTemplates[0] : undefined);
+
       if (matchedTemplate) {
-        return { name: s.name, price: matchedTemplate.price, unit: matchedTemplate.unit };
+        return {
+          ...(matchedTemplate.id ? { id: matchedTemplate.id } : {}),
+          name: matchedTemplate.name,
+          price: matchedTemplate.price,
+          unit: matchedTemplate.unit
+        };
       }
       return s;
     });
@@ -182,18 +192,36 @@ export default function Rooms() {
     });
   };
 
-  const isServiceChecked = (serviceName: string) => {
-    return (formData.services || []).some(s => s.name === serviceName);
+  // Match a room service to a specific global template safely even when multiple templates share the same name (e.g., Rác 20k vs Rác 30k)
+  const matchesTemplateService = (roomService: RoomServiceConfig, templateService: Service): boolean => {
+    if (roomService.id && templateService.id) {
+      return roomService.id === templateService.id;
+    }
+    if (roomService.name !== templateService.name) return false;
+    const sameNameCount = globalServices.filter(gs => gs.name === templateService.name).length;
+    if (sameNameCount === 1) {
+      return true;
+    }
+    return roomService.price === templateService.price && roomService.unit === templateService.unit;
+  };
+
+  const findRoomServiceForTemplate = (templateService: Service): RoomServiceConfig | undefined => {
+    return (formData.services || []).find(s => matchesTemplateService(s, templateService));
+  };
+
+  const isServiceChecked = (templateService: Service): boolean => {
+    return !!findRoomServiceForTemplate(templateService);
   };
 
   const handleToggleTemplateService = (templateService: Service) => {
-    const isChecked = isServiceChecked(templateService.name);
+    const isChecked = isServiceChecked(templateService);
     let updatedServices = [...(formData.services || [])];
 
     if (isChecked) {
-      updatedServices = updatedServices.filter(s => s.name !== templateService.name);
+      updatedServices = updatedServices.filter(s => !matchesTemplateService(s, templateService));
     } else {
       updatedServices.push({
+        ...(templateService.id ? { id: templateService.id } : {}),
         name: templateService.name,
         price: templateService.price,
         unit: templateService.unit
@@ -203,10 +231,14 @@ export default function Rooms() {
     setFormData({ ...formData, services: updatedServices });
   };
 
-  const handleServicePriceChange = (serviceName: string, newPrice: number) => {
+  const handleServicePriceChange = (templateService: Service, newPrice: number) => {
     const updatedServices = (formData.services || []).map(s => {
-      if (s.name === serviceName) {
-        return { ...s, price: newPrice };
+      if (matchesTemplateService(s, templateService)) {
+        return {
+          ...s,
+          ...(templateService.id ? { id: templateService.id } : {}),
+          price: newPrice
+        };
       }
       return s;
     });
@@ -215,9 +247,10 @@ export default function Rooms() {
 
   const handleSelectAllTemplateServices = () => {
     const existingCustomServices = (formData.services || []).filter(s =>
-      !globalServices.some(gs => gs.name === s.name)
+      !globalServices.some(gs => matchesTemplateService(s, gs))
     );
     const allTemplateServices = globalServices.map(gs => ({
+      ...(gs.id ? { id: gs.id } : {}),
       name: gs.name,
       price: gs.price,
       unit: gs.unit
@@ -230,7 +263,7 @@ export default function Rooms() {
 
   const handleDeselectAllTemplateServices = () => {
     const existingCustomServices = (formData.services || []).filter(s =>
-      !globalServices.some(gs => gs.name === s.name)
+      !globalServices.some(gs => matchesTemplateService(s, gs))
     );
     setFormData({
       ...formData,
@@ -252,13 +285,14 @@ export default function Rooms() {
   };
 
   const handleRemoveServiceFromRoom = (index: number) => {
+    if (index < 0) return;
     const updatedServices = [...(formData.services || [])];
     updatedServices.splice(index, 1);
     setFormData({ ...formData, services: updatedServices });
   };
 
   const customRoomServices = (formData.services || []).filter(s =>
-    !globalServices.some(gs => gs.name === s.name)
+    !globalServices.some(gs => matchesTemplateService(s, gs))
   );
 
   const filteredRooms = rooms
@@ -408,6 +442,9 @@ export default function Rooms() {
 
             const activeRoomServices = room.services || [];
             const waterUnit = (room.waterCalculationMethod || globalSettings.waterCalculationMethod) === 'person' ? 'người' : 'm³';
+            const { roomNumber, extraLabel } = parseRoomName(room.name);
+            const displayHeading = extraLabel || room.tenantName || statusText;
+            const showSubtitleStatus = Boolean(extraLabel || room.tenantName);
 
             return (
               <div
@@ -418,16 +455,24 @@ export default function Rooms() {
                   {/* Soft Tinted Header Band */}
                   <div className={`px-5 py-4 border-b flex items-start justify-between gap-3 ${headerTint}`}>
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${iconBg}`}>
-                        <Home className="w-4 h-4" />
+                      <div
+                        className={`min-w-10 h-10 px-2 rounded-xl flex items-center justify-center shrink-0 shadow-xs font-display font-extrabold text-base tabular-nums ${iconBg}`}
+                        title={`Phòng ${room.name}`}
+                      >
+                        {roomNumber}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="font-display text-lg font-extrabold text-slate-900 truncate">
-                          Phòng {room.name}
+                        <h3 className="font-display text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                          {displayHeading}
                         </h3>
-                        <p className={`text-xs font-semibold mt-0.5 ${statusColor}`}>
-                          {statusText}
-                          {room.status === 'Rented' && room.occupantCount ? ` · ${room.occupantCount} người` : ''}
+                        <p className={`text-xs font-semibold mt-0.5 truncate ${statusColor}`}>
+                          {showSubtitleStatus
+                            ? `${statusText}${room.status === 'Rented' && room.occupantCount ? ` · ${room.occupantCount} người` : ''}`
+                            : room.status === 'Rented' && room.occupantCount
+                              ? `${room.occupantCount} người ở`
+                              : room.status === 'Empty'
+                                ? 'Sẵn sàng cho thuê'
+                                : 'Đang bảo trì'}
                         </p>
                       </div>
                     </div>
@@ -441,11 +486,11 @@ export default function Rooms() {
 
                   {/* Card Details */}
                   <div className="px-5 py-4 space-y-3 text-xs sm:text-sm">
-                    {room.status === 'Rented' && (
+                    {room.status === 'Rented' && (room.tenantPhone || (room.tenantName && room.tenantName !== displayHeading)) && (
                       <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                         <div className="flex items-center gap-2 text-slate-900 font-semibold min-w-0">
                           <User className="w-4 h-4 text-blue-600 shrink-0" />
-                          <span className="truncate">{room.tenantName || 'Đã có người ở'}</span>
+                          <span className="truncate">{room.tenantName || displayHeading}</span>
                         </div>
                         {room.tenantPhone && (
                           <span className="inline-flex items-center gap-1 text-xs tabular-nums font-medium text-blue-700 shrink-0">
@@ -458,21 +503,21 @@ export default function Rooms() {
 
                     {/* Utility Rates */}
                     <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500 inline-flex items-center gap-1.5">
-                          <Zap className="w-3.5 h-3.5 text-amber-500" />
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-slate-500 inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                          <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                           Điện
                         </span>
-                        <span className="font-bold tabular-nums text-slate-900">
+                        <span className="font-bold tabular-nums text-slate-900 whitespace-nowrap">
                           {formatNumber(room.electricityRate ?? globalSettings.electricityRate ?? 3500)}đ
                         </span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500 inline-flex items-center gap-1.5">
-                          <Droplets className="w-3.5 h-3.5 text-sky-500" />
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-slate-500 inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                          <Droplets className="w-3.5 h-3.5 text-sky-500 shrink-0" />
                           Nước/{waterUnit}
                         </span>
-                        <span className="font-bold tabular-nums text-slate-900">
+                        <span className="font-bold tabular-nums text-slate-900 whitespace-nowrap">
                           {formatNumber(room.waterRate ?? globalSettings.waterRate ?? 20000)}đ
                         </span>
                       </div>
@@ -485,13 +530,15 @@ export default function Rooms() {
                           Dịch vụ ({activeRoomServices.length})
                         </span>
                         <p className="text-xs text-slate-600 leading-relaxed">
-                          {activeRoomServices.map((srv, idx) => (
-                            <span key={idx}>
-                              {idx > 0 && <span className="mx-1.5 text-slate-300">·</span>}
-                              <span className="font-semibold text-slate-800">{srv.name}</span>{' '}
-                              <span className="tabular-nums text-slate-500">{formatNumber(srv.price)}đ</span>
-                            </span>
-                          ))}
+                          {[...activeRoomServices]
+                            .sort((a, b) => a.name.localeCompare(b.name, 'vi', { sensitivity: 'base' }))
+                            .map((srv, idx) => (
+                              <span key={idx}>
+                                {idx > 0 && <span className="mx-1.5 text-slate-300">·</span>}
+                                <span className="font-semibold text-slate-800">{srv.name}</span>{' '}
+                                <span className="tabular-nums text-slate-500">{formatNumber(srv.price)}đ</span>
+                              </span>
+                            ))}
                         </p>
                       </div>
                     )}
@@ -726,13 +773,13 @@ export default function Rooms() {
                   {globalServices.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {globalServices.map((gs) => {
-                        const checked = isServiceChecked(gs.name);
-                        const currentServiceObj = (formData.services || []).find(s => s.name === gs.name);
+                        const currentServiceObj = findRoomServiceForTemplate(gs);
+                        const checked = !!currentServiceObj;
                         const displayPrice = currentServiceObj ? currentServiceObj.price : gs.price;
 
                         return (
                           <div
-                            key={gs.id || gs.name}
+                            key={gs.id || `${gs.name}-${gs.price}-${gs.unit}`}
                             onClick={() => handleToggleTemplateService(gs)}
                             className={`p-2.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-between gap-2 select-none ${
                               checked
@@ -760,7 +807,7 @@ export default function Rooms() {
                               <div onClick={(e) => e.stopPropagation()} className="w-24">
                                 <FormattedNumericInput
                                   value={displayPrice}
-                                  onChange={(val) => handleServicePriceChange(gs.name, val)}
+                                  onChange={(val) => handleServicePriceChange(gs, val)}
                                   className="w-full px-2 py-1 text-xs font-semibold tabular-nums bg-white border border-blue-300 rounded-lg text-right outline-none focus:ring-1 focus:ring-blue-600"
                                 />
                               </div>
@@ -781,7 +828,7 @@ export default function Rooms() {
                     <span className="text-xs font-medium text-slate-500 block">Dịch vụ tùy chỉnh riêng:</span>
                     <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
                       {customRoomServices.map((srv, idx) => {
-                        const actualIdx = (formData.services || []).findIndex(s => s.name === srv.name);
+                        const actualIdx = (formData.services || []).indexOf(srv);
                         return (
                           <div key={idx} className="flex items-center justify-between px-3 py-2 bg-white">
                             <div>

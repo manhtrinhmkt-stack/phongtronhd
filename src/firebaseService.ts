@@ -304,10 +304,16 @@ export const firebaseService = {
           let updatedServices = roomData.services || [];
           if (updatedServices.length > 0) {
             updatedServices = updatedServices.map(s => {
-              const matchedTemplate = servicesList.find(ts => ts.name === s.name);
+              const sameNameTemplates = servicesList.filter(ts => ts.name === s.name);
+              const matchedTemplate =
+                (s.id ? servicesList.find(ts => ts.id === s.id) : undefined) ||
+                servicesList.find(ts => ts.name === s.name && ts.price === s.price && ts.unit === s.unit) ||
+                (sameNameTemplates.length === 1 ? sameNameTemplates[0] : undefined);
+
               if (matchedTemplate) {
                 return {
-                  name: s.name,
+                  ...(matchedTemplate.id ? { id: matchedTemplate.id } : {}),
+                  name: matchedTemplate.name,
                   price: matchedTemplate.price,
                   unit: matchedTemplate.unit
                 };
@@ -317,6 +323,7 @@ export const firebaseService = {
           } else {
             // Apply global template services
             updatedServices = servicesList.map(s => ({
+              ...(s.id ? { id: s.id } : {}),
               name: s.name,
               price: s.price,
               unit: s.unit
