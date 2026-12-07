@@ -22,6 +22,9 @@ export interface ResidencyMember {
   tempResidenceStatus?: TempResidenceStatus;
   tempResidenceDate?: string;
   checkInDate?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  residencyNote?: string;
 }
 
 export interface StayRecord {

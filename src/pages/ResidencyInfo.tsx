@@ -85,6 +85,7 @@ export default function ResidencyInfo() {
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [formData, setFormData] = useState<Partial<Room>>({});
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [isAddingMember, setIsAddingMember] = useState<boolean>(false);
   const [residencyFormError, setResidencyFormError] = useState<string | null>(null);
   const [memberFormError, setMemberFormError] = useState<string | null>(null);
   const [manualHistoryError, setManualHistoryError] = useState<string | null>(null);
@@ -101,7 +102,10 @@ export default function ResidencyInfo() {
     vehiclePlate: '',
     tempResidenceStatus: 'NotRegistered',
     tempResidenceDate: '',
-    checkInDate: ''
+    checkInDate: '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
+    residencyNote: ''
   });
 
   // Check-out & Archive Modal
@@ -345,6 +349,7 @@ export default function ResidencyInfo() {
 
   const resetNewMemberForm = () => {
     setEditingMemberId(null);
+    setIsAddingMember(false);
     setMemberFormError(null);
     setNewMember({
       name: '',
@@ -359,79 +364,88 @@ export default function ResidencyInfo() {
       vehiclePlate: '',
       tempResidenceStatus: 'NotRegistered',
       tempResidenceDate: '',
-      checkInDate: formData.checkInDate || ''
+      checkInDate: formData.checkInDate || '',
+      emergencyContactName: '',
+      emergencyContactPhone: '',
+      residencyNote: ''
     });
+  };
+
+  const activeMember = (formData.members || []).find((m) => m.id === editingMemberId) || {
+    id: '',
+    name: '',
+    phone: '',
+    idNumber: '',
+    idIssueDate: '',
+    idIssuePlace: '',
+    birthDate: '',
+    gender: 'Nam',
+    hometown: '',
+    relation: 'Ở cùng',
+    vehiclePlate: '',
+    tempResidenceStatus: 'NotRegistered',
+    tempResidenceDate: '',
+    checkInDate: formData.checkInDate || '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
+    residencyNote: ''
+  };
+
+  const updateActiveMemberField = (field: keyof ResidencyMember, val: any) => {
+    if (!editingMemberId) return;
+    let updatedVal = val;
+    if (field === 'idNumber') {
+      updatedVal = sanitizeCCCD(val);
+    }
+    const updatedMembers = (formData.members || []).map((m) =>
+      m.id === editingMemberId ? { ...m, [field]: updatedVal } : m
+    );
+    setFormData({ ...formData, members: updatedMembers });
+  };
+
+  const handleStartAddMember = () => {
+    const newId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const freshMember: ResidencyMember = {
+      id: newId,
+      name: '',
+      phone: '',
+      idNumber: '',
+      idIssueDate: '',
+      idIssuePlace: '',
+      birthDate: '',
+      gender: 'Nam',
+      hometown: '',
+      relation: 'Ở cùng',
+      vehiclePlate: '',
+      tempResidenceStatus: 'NotRegistered',
+      tempResidenceDate: '',
+      checkInDate: formData.checkInDate || '',
+      emergencyContactName: '',
+      emergencyContactPhone: '',
+      residencyNote: ''
+    };
+    const updatedMembers = [...(formData.members || []), freshMember];
+    const suggestedCount = Math.max(formData.occupantCount || 1, updatedMembers.length + 1);
+    setFormData({
+      ...formData,
+      members: updatedMembers,
+      occupantCount: suggestedCount
+    });
+    setEditingMemberId(newId);
+    setIsAddingMember(true);
+    setMemberFormError(null);
   };
 
   const handleEditMember = (member: ResidencyMember) => {
     setEditingMemberId(member.id);
+    setIsAddingMember(true);
     setMemberFormError(null);
-    setNewMember({
-      name: member.name || '',
-      phone: member.phone || '',
-      idNumber: member.idNumber || '',
-      idIssueDate: member.idIssueDate || '',
-      idIssuePlace: member.idIssuePlace || '',
-      birthDate: member.birthDate || '',
-      gender: member.gender || 'Nam',
-      hometown: member.hometown || '',
-      relation: member.relation || 'Ở cùng',
-      vehiclePlate: member.vehiclePlate || '',
-      tempResidenceStatus: member.tempResidenceStatus || 'NotRegistered',
-      tempResidenceDate: member.tempResidenceDate || '',
-      checkInDate: member.checkInDate || formData.checkInDate || ''
-    });
   };
 
-  const handleAddMember = () => {
-    if (!newMember.name.trim()) {
-      setMemberFormError('Vui lòng nhập họ và tên người ở cùng.');
-      return;
-    }
-
-    const cleanMemberCCCD = (newMember.idNumber || '').trim();
-    if (!isValidCCCD(cleanMemberCCCD)) {
-      setMemberFormError('Số CCCD người ở cùng phải nhập đủ 12 chữ số.');
-      return;
-    }
-
+  const closeMemberForm = () => {
+    setEditingMemberId(null);
+    setIsAddingMember(false);
     setMemberFormError(null);
-    setResidencyFormError(null);
-
-    if (editingMemberId) {
-      const updatedMembers = (formData.members || []).map((m) =>
-        m.id === editingMemberId
-          ? {
-              ...newMember,
-              id: editingMemberId,
-              name: newMember.name.trim(),
-              idNumber: cleanMemberCCCD
-            }
-          : m
-      );
-      setFormData({
-        ...formData,
-        members: updatedMembers
-      });
-    } else {
-      const updatedMembers = [
-        ...(formData.members || []),
-        {
-          ...newMember,
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          name: newMember.name.trim(),
-          idNumber: cleanMemberCCCD
-        }
-      ];
-      const suggestedCount = Math.max(formData.occupantCount || 1, updatedMembers.length + 1);
-      setFormData({
-        ...formData,
-        members: updatedMembers,
-        occupantCount: suggestedCount
-      });
-    }
-
-    resetNewMemberForm();
   };
 
   const handleRemoveMember = (id: string) => {
@@ -1145,7 +1159,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.tenantName || ''}
                       onChange={(e) => setFormData({ ...formData, tenantName: e.target.value })}
-                      placeholder="VD: Nguyễn Văn A"
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1168,7 +1181,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.tenantPhone || ''}
                       onChange={(e) => setFormData({ ...formData, tenantPhone: e.target.value })}
-                      placeholder="09xxxxxxxx"
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1187,7 +1199,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.vehiclePlate || ''}
                       onChange={(e) => setFormData({ ...formData, vehiclePlate: e.target.value })}
-                      placeholder="VD: 59X1-123.45"
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1203,7 +1214,6 @@ export default function ResidencyInfo() {
                         setFormData({ ...formData, tenantIdNumber: sanitizeCCCD(e.target.value) });
                         if (residencyFormError) setResidencyFormError(null);
                       }}
-                      placeholder="Nhập đủ 12 chữ số CCCD"
                       className={`w-full px-3 py-2 bg-slate-50/60 focus:bg-white border rounded-xl text-sm tabular-nums text-slate-900 outline-none focus:ring-2 ${
                         formData.tenantIdNumber && formData.tenantIdNumber.length < 12
                           ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500'
@@ -1231,7 +1241,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.tenantIdIssuePlace || ''}
                       onChange={(e) => setFormData({ ...formData, tenantIdIssuePlace: e.target.value })}
-                      placeholder="Cục CS QLHC về TTXH"
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1242,7 +1251,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.tenantHometown || ''}
                       onChange={(e) => setFormData({ ...formData, tenantHometown: e.target.value })}
-                      placeholder="Xã/Phường, Quận/Huyện, Tỉnh/TP..."
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1252,12 +1260,12 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.tenantOccupation || ''}
                       onChange={(e) => setFormData({ ...formData, tenantOccupation: e.target.value })}
-                      placeholder="VD: NV văn phòng, Sinh viên..."
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
                 </div>
               </div>
+
 
               {/* SECTION 2 */}
               <div className="space-y-3.5">
@@ -1383,7 +1391,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.tempResidenceNote || ''}
                       onChange={(e) => setFormData({ ...formData, tempResidenceNote: e.target.value })}
-                      placeholder="VD: Đã khai báo qua VNeID / Cổng dịch vụ công, đã nhận bản sao CCCD..."
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1392,10 +1399,22 @@ export default function ResidencyInfo() {
 
               {/* SECTION 4 */}
               <div className="space-y-3.5">
-                <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5 border-b border-slate-100 pb-2">
-                  <Users className="w-4 h-4 text-sky-600" />
-                  4. Danh sách người ở cùng trong phòng ({(formData.members || []).length})
-                </h4>
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-sky-600" />
+                    4. Danh sách người ở cùng trong phòng ({(formData.members || []).length})
+                  </h4>
+                  {!isAddingMember && (
+                    <button
+                      type="button"
+                      onClick={handleStartAddMember}
+                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Thêm thành viên</span>
+                    </button>
+                  )}
+                </div>
 
                 {(formData.members || []).length > 0 && (
                   <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
@@ -1423,8 +1442,14 @@ export default function ResidencyInfo() {
                             {m.phone ? `SĐT: ${m.phone}` : ''}
                             {m.birthDate ? `${m.phone ? ' · ' : ''}NS: ${formatDateVN(m.birthDate)}` : ''}
                             {m.vehiclePlate ? `${m.phone || m.birthDate ? ' · ' : ''}Xe: ${m.vehiclePlate}` : ''}
-                            {m.hometown ? `${m.phone || m.birthDate || m.vehiclePlate ? ' · ' : ''}Quê quán: ${m.hometown}` : ''}
+                            {m.hometown ? `${m.phone || m.birthDate || m.vehiclePlate ? ' · ' : ''}Quê quán/Thường trú: ${m.hometown}` : ''}
                           </p>
+                          {(m.emergencyContactName || m.emergencyContactPhone || m.residencyNote) && (
+                            <p className="text-slate-500">
+                              {m.emergencyContactName ? `Liên hệ khẩn cấp: ${m.emergencyContactName} ${m.emergencyContactPhone ? `(${m.emergencyContactPhone})` : ''}` : ''}
+                              {m.residencyNote ? `${m.emergencyContactName ? ' · ' : ''}Ghi chú: ${m.residencyNote}` : ''}
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-1 self-end sm:self-center shrink-0">
                           <button
@@ -1449,167 +1474,184 @@ export default function ResidencyInfo() {
                   </div>
                 )}
 
-                <div className="pt-1 space-y-2.5 bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/80">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-700">
-                      {editingMemberId ? 'Đang sửa thông tin người ở cùng:' : 'Thêm người ở cùng:'}
-                    </span>
-                    {editingMemberId && (
+                {isAddingMember && (
+                  <div className="pt-2 space-y-3 bg-slate-50/80 p-4 rounded-xl border border-blue-200">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                      <span className="text-xs font-bold text-slate-800">
+                        Thông tin thành viên (Tự động lưu khi nhập)
+                      </span>
                       <button
                         type="button"
-                        onClick={resetNewMemberForm}
-                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        onClick={closeMemberForm}
+                        className="text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
                       >
-                        Hủy sửa
+                        Xong / Đóng
                       </button>
-                    )}
-                  </div>
+                    </div>
 
-                  {memberFormError && (
-                    <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{memberFormError}</span>
-                    </div>
-                  )}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Row 1: Họ và Tên, SĐT, Ngày sinh */}
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Họ và tên</label>
+                        <input
+                          type="text"
+                          value={activeMember.name || ''}
+                          onChange={(e) => updateActiveMemberField('name', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Số điện thoại</label>
+                        <input
+                          type="text"
+                          value={activeMember.phone || ''}
+                          onChange={(e) => updateActiveMemberField('phone', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Ngày sinh</label>
+                        <input
+                          type="date"
+                          value={activeMember.birthDate || ''}
+                          onChange={(e) => updateActiveMemberField('birthDate', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Họ và tên *</label>
-                      <input
-                        type="text"
-                        placeholder="Nhập họ tên"
-                        value={newMember.name}
-                        onChange={(e) => {
-                          setNewMember({ ...newMember, name: e.target.value });
-                          if (memberFormError) setMemberFormError(null);
-                        }}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
+                      {/* Row 2: Số CCCD, Ngày cấp CCCD, Nơi cấp CCCD */}
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Số CCCD (12 số)</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={12}
+                          value={activeMember.idNumber || ''}
+                          onChange={(e) => updateActiveMemberField('idNumber', e.target.value)}
+                          className={`w-full px-3 py-2 bg-white border rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 ${
+                            activeMember.idNumber && activeMember.idNumber.length < 12
+                              ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500'
+                              : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-600'
+                          }`}
+                        />
+                        {activeMember.idNumber && activeMember.idNumber.length < 12 && (
+                          <p className="text-[11px] font-medium text-rose-600 mt-0.5 tabular-nums">
+                            Phải đủ 12 số ({activeMember.idNumber.length}/12)
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Ngày cấp CCCD</label>
+                        <input
+                          type="date"
+                          value={activeMember.idIssueDate || ''}
+                          onChange={(e) => updateActiveMemberField('idIssueDate', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Nơi cấp CCCD</label>
+                        <input
+                          type="text"
+                          value={activeMember.idIssuePlace || ''}
+                          onChange={(e) => updateActiveMemberField('idIssuePlace', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+
+                      {/* Row 3: Quan hệ, Biển số xe, Quê quán / Địa chỉ thường trú */}
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Quan hệ với đại diện</label>
+                        <input
+                          type="text"
+                          value={activeMember.relation || ''}
+                          onChange={(e) => updateActiveMemberField('relation', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Biển số xe</label>
+                        <input
+                          type="text"
+                          value={activeMember.vehiclePlate || ''}
+                          onChange={(e) => updateActiveMemberField('vehiclePlate', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Quê quán / Địa chỉ thường trú</label>
+                        <input
+                          type="text"
+                          value={activeMember.hometown || ''}
+                          onChange={(e) => updateActiveMemberField('hometown', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+
+                      {/* Row 4: Tình trạng tạm trú */}
+                      <div className="sm:col-span-3">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Tình trạng tạm trú</label>
+                        <select
+                          value={activeMember.tempResidenceStatus || 'NotRegistered'}
+                          onChange={(e) => updateActiveMemberField('tempResidenceStatus', e.target.value as TempResidenceStatus)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        >
+                          <option value="NotRegistered">Chưa đăng ký</option>
+                          <option value="Pending">Đang làm thủ tục</option>
+                          <option value="Registered">Đã đăng ký tạm trú</option>
+                          <option value="Expired">Hết hạn / Cần gia hạn</option>
+                        </select>
+                      </div>
+
+                      {/* Row 5: Liên hệ khẩn cấp */}
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Người thân liên hệ khẩn cấp</label>
+                        <input
+                          type="text"
+                          value={activeMember.emergencyContactName || ''}
+                          onChange={(e) => updateActiveMemberField('emergencyContactName', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">SĐT liên hệ khẩn cấp</label>
+                        <input
+                          type="text"
+                          value={activeMember.emergencyContactPhone || ''}
+                          onChange={(e) => updateActiveMemberField('emergencyContactPhone', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Ghi chú lưu trú thành viên</label>
+                        <input
+                          type="text"
+                          value={activeMember.residencyNote || ''}
+                          onChange={(e) => updateActiveMemberField('residencyNote', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Số CCCD (12 số)</label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={12}
-                        placeholder="Nhập đủ 12 chữ số"
-                        value={newMember.idNumber || ''}
-                        onChange={(e) => {
-                          setNewMember({ ...newMember, idNumber: sanitizeCCCD(e.target.value) });
-                          if (memberFormError) setMemberFormError(null);
-                        }}
-                        className={`w-full px-3 py-2 bg-white border rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 ${
-                          newMember.idNumber && newMember.idNumber.length < 12
-                            ? 'border-rose-400 focus:ring-rose-500/20 focus:border-rose-500'
-                            : 'border-slate-200 focus:ring-blue-500/20 focus:border-blue-600'
-                        }`}
-                      />
-                      {newMember.idNumber && newMember.idNumber.length < 12 && (
-                        <p className="text-[11px] font-medium text-rose-600 mt-0.5 tabular-nums">
-                          Phải đủ 12 số ({newMember.idNumber.length}/12)
-                        </p>
-                      )}
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Ngày cấp CCCD</label>
-                      <input
-                        type="date"
-                        value={newMember.idIssueDate || ''}
-                        onChange={(e) => setNewMember({ ...newMember, idIssueDate: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Nơi cấp CCCD</label>
-                      <input
-                        type="text"
-                        placeholder="Cục CS QLHC về TTXH"
-                        value={newMember.idIssuePlace || ''}
-                        onChange={(e) => setNewMember({ ...newMember, idIssuePlace: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Số điện thoại</label>
-                      <input
-                        type="text"
-                        placeholder="09xxxxxxxx"
-                        value={newMember.phone || ''}
-                        onChange={(e) => setNewMember({ ...newMember, phone: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Ngày sinh</label>
-                      <input
-                        type="date"
-                        value={newMember.birthDate || ''}
-                        onChange={(e) => setNewMember({ ...newMember, birthDate: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Quan hệ</label>
-                      <input
-                        type="text"
-                        placeholder="Vợ/chồng, Bạn..."
-                        value={newMember.relation || ''}
-                        onChange={(e) => setNewMember({ ...newMember, relation: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Biển số xe</label>
-                      <input
-                        type="text"
-                        placeholder="VD: 59X1-123.45"
-                        value={newMember.vehiclePlate || ''}
-                        onChange={(e) => setNewMember({ ...newMember, vehiclePlate: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Quê quán</label>
-                      <input
-                        type="text"
-                        placeholder="Tỉnh / Thành phố..."
-                        value={newMember.hometown || ''}
-                        onChange={(e) => setNewMember({ ...newMember, hometown: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Tình trạng tạm trú</label>
-                      <select
-                        value={newMember.tempResidenceStatus || 'NotRegistered'}
-                        onChange={(e) => setNewMember({ ...newMember, tempResidenceStatus: e.target.value as TempResidenceStatus })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                      >
-                        <option value="NotRegistered">Chưa ĐK tạm trú</option>
-                        <option value="Pending">Đang làm thủ tục</option>
-                        <option value="Registered">Đã ĐK tạm trú</option>
-                        <option value="Expired">Hết hạn tạm trú</option>
-                      </select>
-                    </div>
-                    <div className="flex items-end">
+
+                    <div className="flex justify-end gap-2 pt-2">
                       <button
                         type="button"
-                        onClick={handleAddMember}
-                        className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        onClick={closeMemberForm}
+                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
-                        <Plus className="w-4 h-4 shrink-0" />
-                        <span>{editingMemberId ? 'Cập nhật' : 'Thêm thành viên'}</span>
+                        <span>Xong / Đóng</span>
                       </button>
                     </div>
                   </div>
-                </div>
+                )}
+
               </div>
 
               {/* SECTION 5 */}
               <div className="space-y-3">
                 <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5 border-b border-slate-100 pb-2">
                   <PhoneCall className="w-4 h-4 text-rose-500" />
-                  5. Liên hệ khẩn cấp & Ghi chú lưu trú
+                  5. Liên hệ khẩn cấp & Ghi chú lưu trú (Đại diện phòng)
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1618,7 +1660,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.emergencyContactName || ''}
                       onChange={(e) => setFormData({ ...formData, emergencyContactName: e.target.value })}
-                      placeholder="VD: Nguyễn Văn B (Bố)"
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1628,7 +1669,6 @@ export default function ResidencyInfo() {
                       type="text"
                       value={formData.emergencyContactPhone || ''}
                       onChange={(e) => setFormData({ ...formData, emergencyContactPhone: e.target.value })}
-                      placeholder="09xxxxxxxx"
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
                     />
                   </div>
@@ -1637,7 +1677,6 @@ export default function ResidencyInfo() {
                     <textarea
                       value={formData.residencyNote || ''}
                       onChange={(e) => setFormData({ ...formData, residencyNote: e.target.value })}
-                      placeholder="VD: Bàn giao 1 máy lạnh, 1 tủ lạnh, 2 chìa khóa cổng..."
                       className="w-full px-3 py-2 bg-slate-50/60 focus:bg-white border border-slate-200 rounded-xl text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 h-20 resize-none"
                     />
                   </div>

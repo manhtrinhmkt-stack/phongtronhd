@@ -1,19 +1,7 @@
-import { 
-  collection, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
-  doc, 
-  onSnapshot, 
-  query, 
-  orderBy,
-  getDocs,
-  getDoc,
-  setDoc,
-  writeBatch
-} from 'firebase/firestore';
 import { db } from './firebase';
 import { Room, Tenant, Contract, UtilityReading, Service, Invoice, Expense, AppSettings, SyncOptions, StayRecord } from './types';
+import { toastBus } from './utils/toastBus';
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDoc, getDocs, setDoc, writeBatch } from 'firebase/firestore';
 
 // Generic handle error function as per guidelines
 const handleFirestoreError = (error: any, operation: string, path: string) => {
@@ -31,17 +19,21 @@ export const firebaseService = {
   },
   addRoom: async (room: Omit<Room, 'id'>) => {
     try {
-      return await addDoc(collection(db, 'rooms'), room);
+      const ref = await addDoc(collection(db, 'rooms'), room);
+      toastBus.show('Đã thêm phòng mới thành công!');
+      return ref;
     } catch (err) { handleFirestoreError(err, 'add', 'rooms'); }
   },
   updateRoom: async (id: string, room: Partial<Room>) => {
     try {
       await updateDoc(doc(db, 'rooms', id), room);
+      toastBus.show('Đã cập nhật thông tin phòng!');
     } catch (err) { handleFirestoreError(err, 'update', `rooms/${id}`); }
   },
   deleteRoom: async (id: string) => {
     try {
       await deleteDoc(doc(db, 'rooms', id));
+      toastBus.show('Đã xóa phòng!');
     } catch (err) { handleFirestoreError(err, 'delete', `rooms/${id}`); }
   },
 
@@ -54,17 +46,21 @@ export const firebaseService = {
   },
   addTenant: async (tenant: Omit<Tenant, 'id'>) => {
     try {
-      return await addDoc(collection(db, 'tenants'), tenant);
+      const ref = await addDoc(collection(db, 'tenants'), tenant);
+      toastBus.show('Đã thêm khách thuê!');
+      return ref;
     } catch (err) { handleFirestoreError(err, 'add', 'tenants'); }
   },
   updateTenant: async (id: string, tenant: Partial<Tenant>) => {
     try {
       await updateDoc(doc(db, 'tenants', id), tenant);
+      toastBus.show('Đã cập nhật khách thuê!');
     } catch (err) { handleFirestoreError(err, 'update', `tenants/${id}`); }
   },
   deleteTenant: async (id: string) => {
     try {
       await deleteDoc(doc(db, 'tenants', id));
+      toastBus.show('Đã xóa khách thuê!');
     } catch (err) { handleFirestoreError(err, 'delete', `tenants/${id}`); }
   },
 
@@ -78,19 +74,18 @@ export const firebaseService = {
   addContract: async (contract: Omit<Contract, 'id'>) => {
     try {
       const docRef = await addDoc(collection(db, 'contracts'), contract);
-      // Update room status
       await updateDoc(doc(db, 'rooms', contract.roomId), {
         status: 'Rented',
         currentTenantId: contract.tenantId,
         currentContractId: docRef.id
       });
+      toastBus.show('Đã thêm hợp đồng thuê!');
       return docRef;
     } catch (err) { handleFirestoreError(err, 'add', 'contracts'); }
   },
   updateContract: async (id: string, contract: Partial<Contract>, previousRoomId?: string) => {
     try {
       await updateDoc(doc(db, 'contracts', id), contract);
-      // If room changed
       if (contract.roomId && previousRoomId && contract.roomId !== previousRoomId) {
         await updateDoc(doc(db, 'rooms', previousRoomId), {
           status: 'Empty',
@@ -109,17 +104,18 @@ export const firebaseService = {
           currentContractId: contract.status === 'Terminated' || contract.status === 'Expired' ? null : id
         });
       }
+      toastBus.show('Đã cập nhật hợp đồng!');
     } catch (err) { handleFirestoreError(err, 'update', `contracts/${id}`); }
   },
   deleteContract: async (id: string, roomId: string) => {
     try {
       await deleteDoc(doc(db, 'contracts', id));
-      // Reset room status
       await updateDoc(doc(db, 'rooms', roomId), {
         status: 'Empty',
         currentTenantId: null,
         currentContractId: null
       });
+      toastBus.show('Đã xóa hợp đồng!');
     } catch (err) { handleFirestoreError(err, 'delete', `contracts/${id}`); }
   },
 
@@ -132,12 +128,15 @@ export const firebaseService = {
   },
   addUtilityReading: async (reading: Omit<UtilityReading, 'id'>) => {
     try {
-      return await addDoc(collection(db, 'utilityReadings'), reading);
+      const ref = await addDoc(collection(db, 'utilityReadings'), reading);
+      toastBus.show('Đã chốt số & xuất hóa đơn thành công!');
+      return ref;
     } catch (err) { handleFirestoreError(err, 'add', 'utilityReadings'); }
   },
   deleteUtilityReading: async (id: string) => {
     try {
       await deleteDoc(doc(db, 'utilityReadings', id));
+      toastBus.show('Đã xóa chỉ số điện nước!');
     } catch (err) { handleFirestoreError(err, 'delete', `utilityReadings/${id}`); }
   },
 
@@ -150,12 +149,15 @@ export const firebaseService = {
   },
   addService: async (service: Omit<Service, 'id'>) => {
     try {
-      return await addDoc(collection(db, 'services'), service);
+      const ref = await addDoc(collection(db, 'services'), service);
+      toastBus.show('Đã thêm dịch vụ mẫu!');
+      return ref;
     } catch (err) { handleFirestoreError(err, 'add', 'services'); }
   },
   deleteService: async (id: string) => {
     try {
       await deleteDoc(doc(db, 'services', id));
+      toastBus.show('Đã xóa dịch vụ mẫu!');
     } catch (err) { handleFirestoreError(err, 'delete', `services/${id}`); }
   },
 
@@ -169,17 +171,20 @@ export const firebaseService = {
   addInvoice: async (invoice: Omit<Invoice, 'id'>) => {
     try {
       const docRef = await addDoc(collection(db, 'invoices'), invoice);
+      toastBus.show('Đã tạo hóa đơn mới!');
       return docRef.id;
     } catch (err) { handleFirestoreError(err, 'add', 'invoices'); }
   },
   deleteInvoice: async (id: string) => {
     try {
       await deleteDoc(doc(db, 'invoices', id));
+      toastBus.show('Đã xóa hóa đơn!');
     } catch (err) { handleFirestoreError(err, 'delete', `invoices/${id}`); }
   },
   updateInvoiceStatus: async (id: string, status: 'Paid' | 'Unpaid') => {
     try {
       await updateDoc(doc(db, 'invoices', id), { status });
+      toastBus.show(status === 'Paid' ? 'Đã xác nhận thu tiền hóa đơn!' : 'Đã chuyển hóa đơn về chưa thu!');
     } catch (err) { handleFirestoreError(err, 'update', `invoices/${id}`); }
   },
 
@@ -192,12 +197,15 @@ export const firebaseService = {
   },
   addExpense: async (expense: Omit<Expense, 'id'>) => {
     try {
-      return await addDoc(collection(db, 'expenses'), expense);
+      const ref = await addDoc(collection(db, 'expenses'), expense);
+      toastBus.show('Đã ghi nhận chi phí phát sinh!');
+      return ref;
     } catch (err) { handleFirestoreError(err, 'add', 'expenses'); }
   },
   deleteExpense: async (id: string) => {
     try {
       await deleteDoc(doc(db, 'expenses', id));
+      toastBus.show('Đã xóa chi phí!');
     } catch (err) { handleFirestoreError(err, 'delete', `expenses/${id}`); }
   },
 
@@ -211,17 +219,20 @@ export const firebaseService = {
   addStayRecord: async (record: Omit<StayRecord, 'id'>) => {
     try {
       const docRef = await addDoc(collection(db, 'stayHistory'), record);
+      toastBus.show('Đã lưu lịch sử vào/ra!');
       return docRef.id;
     } catch (err) { handleFirestoreError(err, 'add', 'stayHistory'); }
   },
   updateStayRecord: async (id: string, record: Partial<StayRecord>) => {
     try {
       await updateDoc(doc(db, 'stayHistory', id), record);
+      toastBus.show('Đã cập nhật lịch sử lưu trú!');
     } catch (err) { handleFirestoreError(err, 'update', `stayHistory/${id}`); }
   },
   deleteStayRecord: async (id: string) => {
     try {
       await deleteDoc(doc(db, 'stayHistory', id));
+      toastBus.show('Đã xóa bản ghi lịch sử!');
     } catch (err) { handleFirestoreError(err, 'delete', `stayHistory/${id}`); }
   },
 
@@ -274,6 +285,7 @@ export const firebaseService = {
   updateSettings: async (settings: AppSettings) => {
     try {
       await setDoc(doc(db, 'settings', 'global'), settings);
+      toastBus.show('Đã lưu cài đặt chung thành công!');
     } catch (err) { handleFirestoreError(err, 'update', 'settings/global'); }
   },
 
@@ -338,6 +350,7 @@ export const firebaseService = {
       });
 
       await batch.commit();
+      toastBus.show('Đã đồng bộ biểu giá sang tất cả các phòng!');
     } catch (err) {
       handleFirestoreError(err, 'syncGlobalToAllRooms', 'rooms');
     }

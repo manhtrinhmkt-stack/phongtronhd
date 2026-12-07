@@ -20,6 +20,8 @@ import Dashboard from './pages/Dashboard';
 import Rooms from './pages/Rooms';
 import ResidencyInfo from './pages/ResidencyInfo';
 import Finance from './pages/Finance';
+import { Toast } from './components/Toast';
+import { toastBus } from './utils/toastBus';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -31,6 +33,14 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [activePage, setActivePage] = useState<Page>('dashboard');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    toastBus.setListener((msg) => {
+      setToastMessage(msg);
+    });
+    return () => toastBus.setListener(null);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -164,6 +174,8 @@ export default function App() {
           {activePage === 'finance' && <Finance />}
         </div>
       </main>
+
+      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Fixed Mobile Bottom Navigation Bar */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-indigo-100 shadow-[0_-4px_16px_rgba(37,99,235,0.06)] z-40 px-2 pb-[env(safe-area-inset-bottom)]">

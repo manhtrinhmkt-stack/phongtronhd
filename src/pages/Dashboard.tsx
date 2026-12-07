@@ -18,7 +18,11 @@ import InvoiceDetailModal from '../components/InvoiceDetailModal';
 import UtilityReadingModal from '../components/UtilityReadingModal';
 import { exportDashboardOverviewReport } from '../utils/exportExcel';
 
-export default function Dashboard() {
+interface DashboardProps {
+  onNotify?: (msg: string) => void;
+}
+
+export default function Dashboard({ onNotify }: DashboardProps) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -263,6 +267,7 @@ export default function Dashboard() {
                               message: 'Xác nhận đã thu tiền cho hóa đơn này?',
                               onConfirm: async () => {
                                 await firebaseService.updateInvoiceStatus(invoice.id!, 'Paid');
+                                onNotify?.('Đã xác nhận thu tiền hóa đơn!');
                               }
                             });
                           }}
@@ -280,6 +285,7 @@ export default function Dashboard() {
                             message: 'Xóa hóa đơn này?',
                             onConfirm: async () => {
                               await firebaseService.deleteInvoice(invoice.id!);
+                              onNotify?.('Đã xóa hóa đơn!');
                             }
                           });
                         }}
@@ -360,7 +366,10 @@ export default function Dashboard() {
         isOpen={isReadingModalOpen}
         rooms={rooms}
         onClose={() => setIsReadingModalOpen(false)}
-        onInvoiceCreated={(createdInvoice) => setSelectedInvoice(createdInvoice)}
+        onInvoiceCreated={(createdInvoice) => {
+          setSelectedInvoice(createdInvoice);
+          onNotify?.('Đã chốt số và tạo hóa đơn thành công!');
+        }}
       />
 
       <InvoiceDetailModal
